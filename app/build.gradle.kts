@@ -10,9 +10,12 @@ val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.isFile) file.reader().use { load(it) }
 }
-val plantNetKey = localProperties.getProperty("PLANTNET_API_KEY", "").trim()
+fun chaveLocal(nome: String) = localProperties.getProperty(nome, "").trim()
     .replace("\\", "\\\\").replace("\"", "\\\"")
     .replace("\r", "\\r").replace("\n", "\\n")
+
+val plantNetKey = chaveLocal("PLANTNET_API_KEY")
+val perenualKey = chaveLocal("PERENUAL_API_KEY")
 
 android {
     namespace = "com.example.meujardim"
@@ -25,6 +28,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "PLANTNET_API_KEY", "\"$plantNetKey\"")
+        buildConfigField("String", "PERENUAL_API_KEY", "\"$perenualKey\"")
     }
 
     buildFeatures {

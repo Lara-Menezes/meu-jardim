@@ -33,15 +33,8 @@ fun IdentificacaoScreen(
     val galeria = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), viewModel::selecionarFoto)
     when (val atual = estado) {
         IdentificacaoUiState.Carregando -> PaginaIdentificacao {
-            Column(
-                Modifier.fillMaxWidth().padding(vertical = 64.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                CircularProgressIndicator()
-                Text("Identificando sua planta...", style = MaterialTheme.typography.titleLarge)
-                Text("A análise pode levar alguns segundos.")
-            }
+            CabecalhoPagina("Identificando sua planta")
+            ConsultaEmAndamento("Analisando a foto", "Estamos procurando espécies parecidas com a sua planta.")
         }
         is IdentificacaoUiState.Sucesso -> ResultadoScreen(atual.resultados, onVerDetalhes, viewModel::removerFoto)
         else -> {
@@ -97,49 +90,123 @@ private fun SelecaoFoto(
     onRemover: () -> Unit,
     onIdentificar: () -> Unit
 ) = PaginaIdentificacao {
-    Text("Identificar planta", style = MaterialTheme.typography.headlineLarge)
-    Text("Descubra qual é a sua planta com uma fotografia", style = MaterialTheme.typography.bodyLarge)
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-        val area = Modifier.fillMaxWidth().height(240.dp)
-        if (foto == null) {
+    CabecalhoPagina(if (foto == null) "Que planta é essa?" else "Confira sua foto")
+    if (foto == null) {
+        Text(
+            "Uma foto de perto das folhas ou flores ajuda a identificar a espécie.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Card(
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
+        ) {
             Column(
-                area.padding(20.dp),
+                Modifier.fillMaxWidth().padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Icon(painterResource(R.drawable.ic_folha), null, Modifier.size(54.dp))
-                Text("Adicione uma foto da planta", style = MaterialTheme.typography.titleMedium)
+                Surface(
+                    modifier = Modifier.size(88.dp),
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f),
+                    shape = MaterialTheme.shapes.large
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_folha), null, Modifier.size(44.dp))
+                    }
+                }
+                Text("Adicione uma foto", style = MaterialTheme.typography.titleLarge)
+                Button(
+                    onClick = onCamera,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.onPrimary,
+                        contentColor = MaterialTheme.colorScheme.primary
+                    )
+                ) {
+                    Icon(painterResource(R.drawable.ic_camera), null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Tirar foto")
+                }
+                TextButton(
+                    onClick = onGaleria,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onPrimary)
+                ) {
+                    Icon(painterResource(R.drawable.ic_foto), null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Escolher da galeria")
+                }
             }
-        } else {
-            FotoPlanta(foto, "Fotografia selecionada", area)
         }
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onCamera) {
-            Icon(painterResource(R.drawable.ic_camera), null, Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Tirar foto")
-        }
-        OutlinedButton(onClick = onGaleria) {
-            Icon(painterResource(R.drawable.ic_foto), null, Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Abrir galeria")
-        }
-        if (foto != null) TextButton(onClick = onRemover) { Text("Remover foto") }
+    } else {
+        FotoPlanta(foto, "Foto selecionada", Modifier.fillMaxWidth().heightIn(max = 360.dp).aspectRatio(1.25f))
     }
     if (mensagem != null) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+        ) {
             Text(mensagem, Modifier.padding(16.dp))
         }
     }
-    Button(onClick = onIdentificar, enabled = foto != null, modifier = Modifier.fillMaxWidth()) {
-        Text("Identificar planta")
-    }
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Dicas para uma boa foto", style = MaterialTheme.typography.titleMedium)
-            Text("Fotografe folhas ou flores com boa iluminação. Aproxime a câmera e enquadre uma planta por vez.")
+    if (foto != null) {
+        Button(
+            onClick = onIdentificar,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        ) {
+            Text("Identificar planta")
         }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onCamera) { Text("Tirar outra foto") }
+            OutlinedButton(onClick = onGaleria) { Text("Escolher da galeria") }
+            TextButton(onClick = onRemover) { Text("Remover foto") }
+        }
+    }
+}
+
+@Composable
+internal fun ConsultaEmAndamento(titulo: String, mensagem: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                Modifier.size(68.dp).clip(MaterialTheme.shapes.large)
+                    .background(MaterialTheme.colorScheme.surface),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(48.dp), strokeWidth = 3.dp)
+                Icon(painterResource(R.drawable.ic_folha), null, Modifier.size(23.dp),
+                    tint = MaterialTheme.colorScheme.primary)
+            }
+            Text(titulo, style = MaterialTheme.typography.titleLarge)
+            Text(mensagem, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+internal fun CabecalhoPagina(titulo: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_folha), null, Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                "Meu Jardim", style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Text(titulo, style = MaterialTheme.typography.headlineLarge)
     }
 }
 
