@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun ResultadoScreen(
     resultados: List<PlantNetResult>,
-    onVerDetalhes: (String) -> Unit,
+    onVerDetalhes: (PlantNetResult) -> Unit,
     onNovaIdentificacao: () -> Unit
 ) = PaginaIdentificacao {
     CabecalhoPagina("Qual parece com a sua?")
@@ -30,7 +30,7 @@ internal fun ResultadoScreen(
 }
 
 @Composable
-private fun CardEspecie(resultado: PlantNetResult, principal: Boolean, onVerDetalhes: (String) -> Unit) {
+private fun CardEspecie(resultado: PlantNetResult, principal: Boolean, onVerDetalhes: (PlantNetResult) -> Unit) {
     val especie = resultado.species ?: return
     val imagem = resultado.imagem
     val confianca = resultado.score?.times(100)?.roundToInt() ?: return
@@ -82,14 +82,16 @@ private fun CardEspecie(resultado: PlantNetResult, principal: Boolean, onVerDeta
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            val rotulo = if (semCuidados) "Ver detalhes" else "Ver cuidados da planta"
+            if (principal) {
+                Button(
+                    onClick = { onVerDetalhes(resultado) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                ) { Text(rotulo) }
             } else {
-                if (principal) {
-                    Button(
-                        onClick = { onVerDetalhes(nomeParaConsulta) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
-                    ) { Text("Ver cuidados da planta") }
-                } else {
-                    TextButton(onClick = { onVerDetalhes(nomeParaConsulta) }) { Text("Ver cuidados") }
+                TextButton(onClick = { onVerDetalhes(resultado) }) {
+                    Text(if (semCuidados) rotulo else "Ver cuidados")
                 }
             }
         }

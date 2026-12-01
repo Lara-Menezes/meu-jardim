@@ -23,10 +23,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.meujardim.data.model.DadosPlantaJardim
+import com.example.meujardim.data.model.dadosParaJardim
 import com.example.meujardim.ui.identificacao.BoasVindasScreen
 import com.example.meujardim.ui.identificacao.IdentificacaoScreen
 import com.example.meujardim.ui.identificacao.DetalhesPlantaScreen
 import com.example.meujardim.ui.jardim.JardimScreen
+import com.example.meujardim.ui.jardim.JardimViewModel
 import com.example.meujardim.ui.theme.MeuJardimTheme
 
 class MainActivity : ComponentActivity() {
@@ -58,7 +63,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun NavegacaoPrincipal() {
     var aba by rememberSaveable { mutableStateOf(AbaPrincipal.Identificar) }
-    var especie by rememberSaveable { mutableStateOf<String?>(null) }
+    var especie by rememberSaveable { mutableStateOf<DadosPlantaJardim?>(null) }
+    val jardim: JardimViewModel = viewModel()
+    val estadoJardim by jardim.estado.collectAsStateWithLifecycle()
 
     BackHandler(enabled = aba == AbaPrincipal.Jardim || especie != null) {
         if (aba == AbaPrincipal.Jardim) aba = AbaPrincipal.Identificar
@@ -85,13 +92,25 @@ private fun NavegacaoPrincipal() {
     ) { espacoDaBarra ->
         Box(Modifier.fillMaxSize().padding(espacoDaBarra).consumeWindowInsets(espacoDaBarra)) {
             when (aba) {
-                AbaPrincipal.Jardim -> JardimScreen()
+                AbaPrincipal.Jardim -> JardimScreen(estadoJardim.lista, jardim::atualizarLista)
                 AbaPrincipal.Identificar -> {
-                    val nome = especie
-                    if (nome == null) {
-                        IdentificacaoScreen(onVerDetalhes = { especie = it })
+                    val selecionada = especie
+                    if (selecionada == null) {
+                        IdentificacaoScreen(onVerDetalhes = { especie = it.dadosParaJardim() })
                     } else {
-                        DetalhesPlantaScreen(nome, onVoltar = { especie = null })
+                        DetalhesPlantaScreen(
+                            especie = selecionada,
+                            estadoCadastro = estadoJardim.cadastro,
+                            onCadastrar = { cuidados, apelido, localizacao, observacoes ->
+                                jardim.cadastrar(selecionada, cuidados, apelido, localizacao, observacoes)
+                            },
+                            onFecharCadastro = jardim::limparCadastro,
+                            onVoltar = { especie = null },
+                            onAbrirJardim = {
+                                especie = null
+                                aba = AbaPrincipal.Jardim
+                            }
+                        )
                     }
                 }
             }

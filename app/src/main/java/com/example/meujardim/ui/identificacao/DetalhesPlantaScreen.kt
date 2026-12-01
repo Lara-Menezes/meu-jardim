@@ -16,28 +16,56 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.meujardim.data.model.DadosPlantaJardim
+import com.example.meujardim.data.model.PerenualCuidados
 import com.example.meujardim.data.repository.ConsultaCuidados
+import com.example.meujardim.ui.jardim.CadastroJardimUiState
+import com.example.meujardim.ui.jardim.CadastroPlantaDialog
 import com.example.meujardim.data.repository.PerenualRepository
 
 @Composable
-internal fun DetalhesPlantaScreen(nomeCientifico: String, onVoltar: () -> Unit) {
+internal fun DetalhesPlantaScreen(
+    especie: DadosPlantaJardim,
+    estadoCadastro: CadastroJardimUiState,
+    onCadastrar: (PerenualCuidados?, String, String, String) -> Unit,
+    onFecharCadastro: () -> Unit,
+    onVoltar: () -> Unit,
+    onAbrirJardim: () -> Unit
+) {
     val contexto = LocalContext.current.applicationContext
-    var tentativa by remember(nomeCientifico) { mutableIntStateOf(0) }
-    val estado = key(nomeCientifico, tentativa) {
-        val consulta by produceState<ConsultaCuidados>(ConsultaCuidados.Carregando) {
-            value = PerenualRepository.consultar(contexto, nomeCientifico)
+    val nomeParaConsulta = especie.nomeCientificoSemAutor
+    val nomeExibido = especie.nomePopular ?: especie.nomeCientifico ?: "Planta identificada"
+    var tentativa by remember(nomeParaConsulta) { mutableIntStateOf(0) }
+    var cadastroAberto by rememberSaveable { mutableStateOf(false) }
+    val estado = if (nomeParaConsulta.isNullOrBlank()) {
+        ConsultaCuidados.SemCorrespondencia
+    } else {
+        key(nomeParaConsulta, tentativa) {
+            val consulta by produceState<ConsultaCuidados>(ConsultaCuidados.Carregando) {
+                value = PerenualRepository.consultar(contexto, nomeParaConsulta)
+            }
+            consulta
         }
-        consulta
     }
+    val cuidados = (estado as? ConsultaCuidados.Sucesso)?.cuidados
 
     PaginaIdentificacao {
         TextButton(onClick = onVoltar) { Text("‹ Voltar ao resultado") }
         CabecalhoPagina("Cuidados com a planta")
-        Text(nomeCientifico, style = MaterialTheme.typography.titleLarge)
+        Text(especie.nomeCientifico ?: nomeExibido, style = MaterialTheme.typography.titleLarge)
+        Button(
+            onClick = { cadastroAberto = true },
+            enabled = estado != ConsultaCuidados.Carregando,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Adicionar ao meu jardim")
+        }
         when (estado) {
             ConsultaCuidados.Carregando ->
                 ConsultaEmAndamento("Buscando os cuidados", "Estamos procurando orientações de rega, luz e solo para esta espécie.")
@@ -80,6 +108,25 @@ internal fun DetalhesPlantaScreen(nomeCientifico: String, onVoltar: () -> Unit) 
                 Text("Fonte: Perenual", style = MaterialTheme.typography.labelMedium)
             }
         }
+    }
+    if (cadastroAberto) {
+        val fechar = {
+            cadastroAberto = false
+            onFecharCadastro()
+        }
+        CadastroPlantaDialog(
+            nome = nomeExibido,
+            estado = estadoCadastro,
+            podeConfirmar = estado != ConsultaCuidados.Carregando,
+            onAdicionar = { apelido, localizacao, observacoes ->
+                onCadastrar(cuidados, apelido, localizacao, observacoes)
+            },
+            onFechar = fechar,
+            onAbrirJardim = {
+                fechar()
+                onAbrirJardim()
+            }
+        )
     }
 }
 
