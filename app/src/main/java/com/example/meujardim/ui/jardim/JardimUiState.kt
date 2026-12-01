@@ -11,7 +11,7 @@ internal data class JardimUiState(
 internal sealed interface ListaJardimUiState {
     data object Carregando : ListaJardimUiState
     data object Vazio : ListaJardimUiState
-    data class Plantas(val itens: List<PlantaJardim>) : ListaJardimUiState
+    data class Plantas(val itens: List<PlantaJardim>, val falhaAoPosicionar: Boolean = false) : ListaJardimUiState
     data class Erro(val mensagem: String) : ListaJardimUiState
 }
 

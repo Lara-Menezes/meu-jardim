@@ -101,6 +101,18 @@ class JardimRepositoryTest {
     }
 
     @Test
+    fun `posicionamento modifica somente a posicao no JSON do PUT`() = runBlocking {
+        val (repositorio, chamadas) = simular(200, """{"id":"2","posicaoJardim":3,"nomeCientifico":"Aloe vera"}""")
+        val resultado = repositorio.atualizarPlanta("2", DadosPlantaJardim(posicaoJardim = 3))
+        assertEquals(ResultadoJardim.Sucesso(PlantaJardim(id = "2", posicaoJardim = 3, nomeCientifico = "Aloe vera")), resultado)
+        val requisicao = chamadas.single()
+        conferirRota(requisicao, "PUT", "/api/v1/plantas/2")
+        val json = lerJson(requisicao)
+        assertEquals(setOf("posicaoJardim"), json.keySet())
+        assertEquals(3, json.get("posicaoJardim").asInt)
+    }
+
+    @Test
     fun `exclui a planta com retorno em objeto ou sem conteudo`() = runBlocking {
         val (repositorio, chamadas) = simular(200, """{"id":"2"}""")
         assertEquals(ResultadoJardim.Sucesso(Unit), repositorio.excluirPlanta("2"))

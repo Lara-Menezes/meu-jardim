@@ -37,7 +37,10 @@ internal fun DetalhesPlantaScreen(
     cuidadosViewModel: CuidadosPlantaViewModel = viewModel()
 ) {
     val dados = especie.dados
-    val nomeExibido = dados.nomePopular ?: dados.nomeCientifico ?: "Planta identificada"
+    val nomeExibido = dados.nomePopular?.takeUnless(String::isBlank)
+        ?: dados.nomeCientifico?.takeUnless(String::isBlank)
+        ?: dados.nomeCientificoSemAutor?.takeUnless(String::isBlank)
+        ?: "Espécie identificada"
     var cadastroAberto by rememberSaveable { mutableStateOf(false) }
     val estadoConsulta by cuidadosViewModel.estado.collectAsStateWithLifecycle()
     val estado = estadoConsulta.takeIf { it.especie == especie.consulta }?.consulta ?: ConsultaCuidados.Carregando
@@ -46,8 +49,11 @@ internal fun DetalhesPlantaScreen(
 
     PaginaIdentificacao {
         TextButton(onClick = onVoltar) { Text("‹ Voltar ao resultado") }
-        CabecalhoPagina("Cuidados com a planta")
-        Text(dados.nomeCientifico ?: nomeExibido, style = MaterialTheme.typography.titleLarge)
+        CabecalhoPagina(nomeExibido)
+        val cientifico = dados.nomeCientifico?.takeUnless(String::isBlank)
+        if (cientifico != null && cientifico != nomeExibido) {
+            Text(cientifico, style = MaterialTheme.typography.titleLarge)
+        }
         Button(
             onClick = { cadastroAberto = true },
             enabled = estado != ConsultaCuidados.Carregando,
@@ -60,7 +66,11 @@ internal fun DetalhesPlantaScreen(
                 ConsultaEmAndamento("Buscando os cuidados", "Estamos procurando orientações de rega, luz e solo para esta espécie.")
             ConsultaCuidados.SemCorrespondencia -> Text("Ainda não temos orientações de cuidado para essa espécie. Você pode voltar ao resultado para rever a identificação.")
             is ConsultaCuidados.Erro -> {
-                Text(estado.mensagem)
+                Text(
+                    if (estado.restricaoPlano) {
+                        "As informações de cuidados desta espécie estão indisponíveis no momento. Você ainda pode adicioná-la ao seu jardim."
+                    } else estado.mensagem
+                )
                 if (estado.podeTentarNovamente) {
                     Button(onClick = { cuidadosViewModel.carregar(especie.consulta, repetir = true) }) { Text("Tentar novamente") }
                 }

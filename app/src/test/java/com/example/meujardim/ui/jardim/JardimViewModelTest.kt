@@ -78,7 +78,8 @@ class JardimViewModelTest {
         vm.cadastrar(especie, null, "Segundo", "Varanda", "")
         advanceUntilIdle()
         assertEquals(listOf("Primeiro", "Segundo"), api.plantas.map { it.apelido })
-        assertEquals(2, api.consultas)
+        assertEquals(listOf(0, 1), api.envios.map { it.posicaoJardim })
+        assertEquals(4, api.consultas)
     }
 
     @Test
@@ -89,14 +90,14 @@ class JardimViewModelTest {
         vm.cadastrar(especie, null, "Minha planta", "Sala", "Vaso novo")
         advanceUntilIdle()
         assertTrue(vm.estado.value.cadastro is CadastroJardimUiState.Erro)
-        assertEquals(0, api.consultas)
+        assertEquals(1, api.consultas)
 
         api.falharCadastro = false
         vm.cadastrar(especie, null, "Minha planta", "Sala", "Vaso novo")
         advanceUntilIdle()
         assertEquals(api.envios[0], api.envios[1])
         assertEquals(CadastroJardimUiState.Sucesso, vm.estado.value.cadastro)
-        assertEquals(1, api.consultas)
+        assertEquals(3, api.consultas)
     }
 
     @Test
@@ -202,6 +203,74 @@ class JardimViewModelTest {
         assertEquals(2, api.exclusoes)
     }
 
+    @Test
+    fun `posiciona plantas com PUT parcial sem perder os dados da lista`() = runTest(dispatcher) {
+        val vm = JardimViewModel(JardimRepository(api), relogio)
+        val semPosicao = plantaCadastrada.copy(posicaoJardim = SEM_POSICAO)
+        api.plantas += semPosicao
+
+        vm.atualizarLista()
+        vm.atualizarLista()
+        advanceUntilIdle()
+
+        val posicionada = semPosicao.copy(posicaoJardim = 0)
+        assertEquals(ListaJardimUiState.Plantas(listOf(posicionada)), vm.estado.value.lista)
+        assertEquals(posicionada, api.plantas.single())
+        assertEquals(listOf(DadosPlantaJardim(posicaoJardim = 0)), api.edicoes)
+        vm.atualizarLista()
+        advanceUntilIdle()
+        assertEquals(1, api.edicoes.size)
+    }
+
+    @Test
+    fun `preserva os dados quando a posicao falha e repete sob demanda`() = runTest(dispatcher) {
+        val vm = JardimViewModel(JardimRepository(api), relogio)
+        val semPosicao = plantaCadastrada.copy(posicaoJardim = -1)
+        api.plantas += semPosicao
+        api.falharAlteracao = true
+        vm.atualizarLista()
+        advanceUntilIdle()
+
+        assertEquals(ListaJardimUiState.Plantas(listOf(semPosicao), falhaAoPosicionar = true), vm.estado.value.lista)
+        assertEquals(semPosicao, api.plantas.single())
+        api.falharAlteracao = false
+        vm.atualizarLista()
+        advanceUntilIdle()
+        assertEquals(ListaJardimUiState.Plantas(listOf(semPosicao.copy(posicaoJardim = 0))), vm.estado.value.lista)
+    }
+
+    @Test
+    fun `cadastro espera a distribuicao e recebe a proxima posicao livre`() = runTest(dispatcher) {
+        val vm = JardimViewModel(JardimRepository(api), relogio)
+        api.plantas += plantaCadastrada.copy(id = "1", posicaoJardim = SEM_POSICAO)
+        val liberar = CompletableDeferred<Unit>()
+        api.liberarPosicionamento = liberar
+        vm.atualizarLista()
+        runCurrent()
+        vm.cadastrar(especie, null, "", "", "")
+        runCurrent()
+        assertTrue(api.envios.isEmpty())
+
+        liberar.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(0, 1), api.plantas.map { it.posicaoJardim })
+        assertEquals(1, api.envios.single().posicaoJardim)
+    }
+
+    @Test
+    fun `exclusao efetiva posiciona um exemplar excedente`() = runTest(dispatcher) {
+        val vm = JardimViewModel(JardimRepository(api), relogio)
+        api.plantas += PosicoesJardim.pontos.indices.map { plantaCadastrada.copy(id = "ocupante-$it", posicaoJardim = it) }
+        api.plantas += plantaCadastrada.copy(id = "extra", posicaoJardim = -1)
+        vm.abrirDetalhes("ocupante-4")
+        advanceUntilIdle()
+
+        vm.excluirPlanta("ocupante-4")
+        advanceUntilIdle()
+        assertEquals(4, api.plantas.single { it.id == "extra" }.posicaoJardim)
+        assertEquals(10, (vm.estado.value.lista as ListaJardimUiState.Plantas).itens.size)
+    }
+
     private val plantaCadastrada = PlantaJardim(
         id = "2",
         nomePopular = "Babosa",
@@ -230,6 +299,7 @@ class JardimViewModelTest {
         val envios = mutableListOf<DadosPlantaJardim>()
         var consultas = 0
         var liberarCadastro: CompletableDeferred<Unit>? = null
+        var liberarPosicionamento: CompletableDeferred<Unit>? = null
         var falharCadastro = false
         var falharLista = false
         var falharAlteracao = false
@@ -251,7 +321,8 @@ class JardimViewModelTest {
                 id = (plantas.size + 1).toString(),
                 nomeCientifico = planta.nomeCientifico,
                 apelido = planta.apelido,
-                localizacao = planta.localizacao
+                localizacao = planta.localizacao,
+                posicaoJardim = planta.posicaoJardim
             )
             plantas += cadastrada
             return Response.success(cadastrada)
@@ -265,6 +336,7 @@ class JardimViewModelTest {
 
         override suspend fun atualizarPlanta(id: String, planta: DadosPlantaJardim): Response<PlantaJardim> {
             edicoes += planta
+            if (planta.posicaoJardim != null) liberarPosicionamento?.await()
             if (falharAlteracao) return Response.error(503, "".toResponseBody())
             val indice = plantas.indexOfFirst { it.id == id }
             if (indice < 0) return Response.error(404, "".toResponseBody())
@@ -272,7 +344,8 @@ class JardimViewModelTest {
             val atualizada = existente.copy(
                 apelido = planta.apelido ?: existente.apelido,
                 localizacao = planta.localizacao ?: existente.localizacao,
-                observacoes = planta.observacoes ?: existente.observacoes
+                observacoes = planta.observacoes ?: existente.observacoes,
+                posicaoJardim = planta.posicaoJardim ?: existente.posicaoJardim
             )
             plantas[indice] = atualizada
             return Response.success(atualizada)

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.meujardim.data.model.DadosPlantaJardim
 import com.example.meujardim.data.model.PerenualCuidados
+import com.example.meujardim.data.model.PlantaJardim
 import com.example.meujardim.data.model.prepararCadastro
 import com.example.meujardim.data.repository.JardimRepository
 import com.example.meujardim.data.repository.ResultadoJardim
@@ -14,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal class JardimViewModel(
     private val repositorio: JardimRepository = JardimRepository(),
@@ -21,6 +24,7 @@ internal class JardimViewModel(
 ) : ViewModel() {
     private val _estado = MutableStateFlow(JardimUiState())
     val estado = _estado.asStateFlow()
+    private val operacoesJardim = Mutex()
     private var consulta: Job? = null
     private var consultaDetalhe: Job? = null
 
@@ -28,17 +32,17 @@ internal class JardimViewModel(
         if (consulta?.isActive == true) return
         _estado.update { it.copy(lista = ListaJardimUiState.Carregando) }
         consulta = viewModelScope.launch {
-            val resultado = repositorio.listarPlantas()
-            ensureActive()
-            val lista = when (resultado) {
-                is ResultadoJardim.Erro -> ListaJardimUiState.Erro(resultado.mensagem)
-                is ResultadoJardim.Sucesso -> if (resultado.dados.isEmpty()) {
-                    ListaJardimUiState.Vazio
-                } else {
-                    ListaJardimUiState.Plantas(resultado.dados)
+            operacoesJardim.withLock {
+                val lista = when (val resultado = repositorio.listarPlantas()) {
+                    is ResultadoJardim.Erro -> ListaJardimUiState.Erro(resultado.mensagem)
+                    is ResultadoJardim.Sucesso -> if (resultado.dados.isEmpty()) {
+                        ListaJardimUiState.Vazio
+                    } else {
+                        posicionarPlantas(resultado.dados)
+                    }
                 }
+                _estado.update { it.copy(lista = lista) }
             }
-            _estado.update { it.copy(lista = lista) }
         }
     }
 
@@ -56,7 +60,12 @@ internal class JardimViewModel(
         _estado.update { it.copy(cadastro = CadastroJardimUiState.Cadastrando) }
         val dados = especie.prepararCadastro(cuidados, apelido, localizacao, observacoes, relogio.instant())
         viewModelScope.launch {
-            when (val resultado = repositorio.cadastrarPlanta(dados)) {
+            val resultado = operacoesJardim.withLock {
+                val plantas = (repositorio.listarPlantas() as? ResultadoJardim.Sucesso)?.dados
+                val posicao = plantas?.let(PosicoesJardim::primeiraLivre) ?: SEM_POSICAO
+                repositorio.cadastrarPlanta(dados.copy(posicaoJardim = posicao))
+            }
+            when (resultado) {
                 is ResultadoJardim.Sucesso -> {
                     _estado.update { it.copy(cadastro = CadastroJardimUiState.Sucesso) }
                     atualizarListaAposMudanca()
@@ -108,7 +117,7 @@ internal class JardimViewModel(
             observacoes = observacoes.trim()
         )
         viewModelScope.launch {
-            when (val resultado = repositorio.atualizarPlanta(id, dados)) {
+            when (val resultado = operacoesJardim.withLock { repositorio.atualizarPlanta(id, dados) }) {
                 is ResultadoJardim.Sucesso -> {
                     val detalhe = DetalheJardimUiState.Planta(id, resultado.dados, OperacaoPlantaUiState.Editada)
                     _estado.update { it.copy(detalhe = detalhe) }
@@ -123,7 +132,7 @@ internal class JardimViewModel(
         val planta = plantaDisponivel(id) ?: return
         mudarOperacao(planta, OperacaoPlantaUiState.Excluindo)
         viewModelScope.launch {
-            when (val resultado = repositorio.excluirPlanta(id)) {
+            when (val resultado = operacoesJardim.withLock { repositorio.excluirPlanta(id) }) {
                 is ResultadoJardim.Sucesso -> {
                     _estado.update { it.copy(detalhe = DetalheJardimUiState.Excluida(id)) }
                     atualizarListaAposMudanca()
@@ -147,9 +156,22 @@ internal class JardimViewModel(
     }
 
     private fun atualizarListaAposMudanca() {
-        // Um GET iniciado antes da gravação pode trazer uma lista desatualizada.
-        consulta?.cancel()
-        consulta = null
+        // Um carregamento pendente aguarda a gravação pelo mesmo mutex.
         atualizarLista()
+    }
+
+    private suspend fun posicionarPlantas(plantas: List<PlantaJardim>): ListaJardimUiState.Plantas {
+        val confirmadas = mutableMapOf<String, Int>()
+        val plano = PosicoesJardim.planejar(plantas)
+        for ((id, posicao) in plano) {
+            val resultado = repositorio.atualizarPlanta(id, DadosPlantaJardim(posicaoJardim = posicao))
+            if (resultado is ResultadoJardim.Sucesso && resultado.dados.posicaoJardim == posicao) {
+                confirmadas[id] = posicao
+            }
+        }
+        val itens = plantas.map { planta ->
+            confirmadas[planta.id]?.let { planta.copy(posicaoJardim = it) } ?: planta
+        }
+        return ListaJardimUiState.Plantas(itens, falhaAoPosicionar = confirmadas.size != plano.size)
     }
 }

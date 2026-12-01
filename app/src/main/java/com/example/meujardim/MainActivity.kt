@@ -71,6 +71,7 @@ private fun NavegacaoPrincipal() {
         rememberSaveable { mutableStateOf<EspecieIdentificada?>(null) }
     }
     var plantaId by rememberSaveable { mutableStateOf<String?>(null) }
+    var mostrarListaJardim by rememberSaveable { mutableStateOf(false) }
     val jardim: JardimViewModel = viewModel()
     val estadoJardim by jardim.estado.collectAsStateWithLifecycle()
 
@@ -119,7 +120,13 @@ private fun NavegacaoPrincipal() {
                 AbaPrincipal.Jardim -> {
                     val id = plantaId
                     if (id == null) {
-                        JardimScreen(estadoJardim.lista, jardim::atualizarLista, onAbrir = { plantaId = it })
+                        JardimScreen(
+                            estadoJardim.lista,
+                            mostrarLista = mostrarListaJardim,
+                            onMudarVisualizacao = { mostrarListaJardim = it },
+                            onAtualizar = jardim::atualizarLista,
+                            onAbrir = { plantaId = it }
+                        )
                     } else {
                         key(id) {
                             LaunchedEffect(id) { jardim.abrirDetalhes(id) }

@@ -8,13 +8,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.remember
 import com.example.meujardim.data.model.PlantaJardim
 import com.example.meujardim.ui.identificacao.CabecalhoPagina
 import com.example.meujardim.ui.identificacao.ConsultaEmAndamento
 import com.example.meujardim.ui.identificacao.FotoPlanta
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun JardimScreen(estado: ListaJardimUiState, onAtualizar: () -> Unit, onAbrir: (String) -> Unit) {
+internal fun JardimScreen(
+    estado: ListaJardimUiState,
+    mostrarLista: Boolean,
+    onMudarVisualizacao: (Boolean) -> Unit,
+    onAtualizar: () -> Unit,
+    onAbrir: (String) -> Unit
+) {
+    val plantas = (estado as? ListaJardimUiState.Plantas)?.itens.orEmpty()
+    val ocupantes = remember(plantas) { PosicoesJardim.ocupantes(plantas) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
@@ -22,7 +32,19 @@ internal fun JardimScreen(estado: ListaJardimUiState, onAtualizar: () -> Unit, o
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                item { CabecalhoPagina("Seu jardim") }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CabecalhoPagina("Seu jardim")
+                        if (estado == ListaJardimUiState.Vazio || estado is ListaJardimUiState.Plantas) {
+                            val total = plantas.size
+                            Text(if (total == 1) "1 planta cadastrada" else "$total plantas cadastradas")
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(!mostrarLista, { onMudarVisualizacao(false) }, { Text("Jardim virtual") })
+                            FilterChip(mostrarLista, { onMudarVisualizacao(true) }, { Text("Em lista") })
+                        }
+                    }
+                }
                 when (estado) {
                     ListaJardimUiState.Carregando -> item {
                         ConsultaEmAndamento("Carregando o jardim", "Buscando as suas plantas cadastradas.")
@@ -39,10 +61,28 @@ internal fun JardimScreen(estado: ListaJardimUiState, onAtualizar: () -> Unit, o
                         Text(estado.mensagem, color = MaterialTheme.colorScheme.error)
                         OutlinedButton(onClick = onAtualizar) { Text("Tentar novamente") }
                     }
-                    is ListaJardimUiState.Plantas -> items(estado.itens, key = { requireNotNull(it.id) }) {
-                        CardPlantaJardim(it, onAbrir = { onAbrir(requireNotNull(it.id)) })
+                    is ListaJardimUiState.Plantas -> {
+                        if (estado.falhaAoPosicionar) item {
+                            Text("Algumas posições não foram salvas. As plantas continuam disponíveis na lista.",
+                                color = MaterialTheme.colorScheme.error)
+                            OutlinedButton(onClick = onAtualizar) { Text("Tentar novamente") }
+                        }
+                        if (mostrarLista) {
+                            items(plantas, key = { requireNotNull(it.id) }) {
+                                CardPlantaJardim(it, onAbrir = { onAbrir(requireNotNull(it.id)) })
+                            }
+                        } else {
+                            val foraDoCenario = plantas.size - ocupantes.size
+                            if (foraDoCenario > 0) item {
+                                Text(
+                                    if (foraDoCenario == 1) "1 planta sem posição está disponível na lista."
+                                    else "$foraDoCenario plantas sem posição estão disponíveis na lista."
+                                )
+                            }
+                        }
                     }
                 }
+                if (!mostrarLista) item { CenarioJardim(ocupantes, onAbrir) }
             }
         }
     }
@@ -50,11 +90,8 @@ internal fun JardimScreen(estado: ListaJardimUiState, onAtualizar: () -> Unit, o
 
 @Composable
 private fun CardPlantaJardim(planta: PlantaJardim, onAbrir: () -> Unit) {
-    val especie = planta.nomePopular?.takeUnless(String::isBlank)
-        ?: planta.nomeCientifico?.takeUnless(String::isBlank)
-        ?: planta.nomeCientificoSemAutor?.takeUnless(String::isBlank)
-        ?: "Planta cadastrada"
-    val titulo = planta.apelido?.takeUnless(String::isBlank) ?: especie
+    val especie = planta.nomeDaEspecie()
+    val titulo = planta.tituloNoJardim()
     Card(onClick = onAbrir, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(16.dp),
@@ -77,3 +114,12 @@ private fun CardPlantaJardim(planta: PlantaJardim, onAbrir: () -> Unit) {
         }
     }
 }
+
+internal fun PlantaJardim.tituloNoJardim(): String =
+    apelido?.takeUnless(String::isBlank) ?: nomeDaEspecie()
+
+private fun PlantaJardim.nomeDaEspecie(): String =
+    nomePopular?.takeUnless(String::isBlank)
+        ?: nomeCientifico?.takeUnless(String::isBlank)
+        ?: nomeCientificoSemAutor?.takeUnless(String::isBlank)
+        ?: "Planta cadastrada"

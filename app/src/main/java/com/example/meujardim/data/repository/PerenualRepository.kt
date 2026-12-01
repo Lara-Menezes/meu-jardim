@@ -19,7 +19,11 @@ internal sealed interface ConsultaCuidados {
     data object Carregando : ConsultaCuidados
     data object SemCorrespondencia : ConsultaCuidados
     data class Sucesso(val cuidados: PerenualCuidados) : ConsultaCuidados
-    data class Erro(val mensagem: String, val podeTentarNovamente: Boolean = true) : ConsultaCuidados
+    data class Erro(
+        val mensagem: String,
+        val podeTentarNovamente: Boolean = true,
+        val restricaoPlano: Boolean = false
+    ) : ConsultaCuidados
 }
 
 internal class PerenualRepository(
@@ -136,6 +140,7 @@ internal class PerenualRepository(
         return when {
             codigo == 402 || (codigo in setOf(403, 429) && restricaoPlano.containsMatchIn(mensagem)) ->
                 falha("$motivo restrição do plano", "O plano da Perenual não dá acesso a estes cuidados.", false)
+                    .copy(restricaoPlano = true)
             codigo == 401 || codigo == 403 ->
                 falha("$motivo acesso negado", "O acesso à consulta da Perenual foi negado.", false)
             codigo == 429 ->
