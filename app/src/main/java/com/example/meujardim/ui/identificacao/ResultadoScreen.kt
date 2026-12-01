@@ -4,8 +4,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import com.example.meujardim.data.model.PlantNetResult
+import com.example.meujardim.data.repository.PerenualRepository
 import kotlin.math.roundToInt
 
 @Composable
@@ -14,15 +17,15 @@ internal fun ResultadoScreen(
     onVerDetalhes: (String) -> Unit,
     onNovaIdentificacao: () -> Unit
 ) = PaginaIdentificacao {
-    Text("Resultado da identificação", style = MaterialTheme.typography.headlineLarge)
-    Text("A Pl@ntNet sugere possíveis espécies. Use o resultado como ponto de partida para confirmar a identificação.")
-    resultados.firstOrNull()?.let { CardEspecie(it, principal = true, onVerDetalhes) }
+    CabecalhoPagina("Qual parece com a sua?")
+    val principal = resultados.firstOrNull()
+    if (principal != null) CardEspecie(principal, principal = true, onVerDetalhes)
+    OutlinedButton(onClick = onNovaIdentificacao, modifier = Modifier.fillMaxWidth()) {
+        Text("Identificar outra planta")
+    }
     if (resultados.size > 1) {
         Text("Outras possibilidades", style = MaterialTheme.typography.titleLarge)
         resultados.drop(1).forEach { CardEspecie(it, principal = false, onVerDetalhes) }
-    }
-    OutlinedButton(onClick = onNovaIdentificacao, modifier = Modifier.fillMaxWidth()) {
-        Text("Nova identificação")
     }
 }
 
@@ -30,39 +33,63 @@ internal fun ResultadoScreen(
 private fun CardEspecie(resultado: PlantNetResult, principal: Boolean, onVerDetalhes: (String) -> Unit) {
     val especie = resultado.species ?: return
     val imagem = resultado.imagem
-    val confianca = resultado.score?.toFloat() ?: return
-    val nomePopular = especie.nomePopular.orEmpty()
-    val nomeCientifico = especie.nomeCientifico.orEmpty()
+    val confianca = resultado.score?.times(100)?.roundToInt() ?: return
+    val popular = especie.nomePopular.orEmpty()
+    val cientifico = especie.nomeCientifico.orEmpty()
     val nomeParaConsulta = especie.nomeParaConsulta
+    val semCuidados = nomeParaConsulta == null ||
+        PerenualRepository.semCuidadosConhecidos(LocalContext.current, nomeParaConsulta)
     Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = if (principal) MaterialTheme.colorScheme.secondaryContainer
             else MaterialTheme.colorScheme.surface
         )
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (principal) Text("Melhor correspondência", style = MaterialTheme.typography.labelLarge)
-            if (principal || imagem != null) {
-                FotoPlanta(imagem?.url?.preferida, "Foto de referência de $nomePopular",
-                    Modifier.fillMaxWidth().height(if (principal) 220.dp else 140.dp))
-                if (imagem != null) {
-                    val credito = listOfNotNull(imagem.author, "Pl@ntNet", imagem.license).joinToString(" · ")
-                    Text(credito, style = MaterialTheme.typography.labelSmall)
+        if (principal && imagem != null) {
+            FotoPlanta(imagem.url?.preferida, "Foto de referência de $popular",
+                Modifier.fillMaxWidth().height(216.dp))
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(if (principal) 20.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (principal) {
+                Text("Espécie mais provável", style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!principal && imagem != null) {
+                    FotoPlanta(imagem.url?.preferida, "Foto de referência de $popular", Modifier.size(72.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(popular, style = if (principal) MaterialTheme.typography.headlineSmall
+                        else MaterialTheme.typography.titleMedium)
+                    if (popular != cientifico) Text(cientifico, fontStyle = FontStyle.Italic)
+                    Text("$confianca% de confiança", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Text(nomePopular, style = MaterialTheme.typography.titleLarge)
-            if (nomePopular != nomeCientifico) Text(nomeCientifico)
-            if (principal) {
-                Text("Família: ${especie.family?.nome ?: "Não informada"}")
-                Text("Gênero: ${especie.genus?.nome ?: "Não informado"}")
-                LinearProgressIndicator(progress = { confianca }, modifier = Modifier.fillMaxWidth())
+            if (imagem != null) {
+                val credito = listOfNotNull(imagem.author, "Pl@ntNet", imagem.license).joinToString(" · ")
+                Text(credito, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("${(confianca * 100).roundToInt()}% de confiança")
-            if (nomeParaConsulta != null) {
+            if (semCuidados) {
+                Text(
+                    "Cuidados indisponíveis para esta espécie",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
                 if (principal) {
-                    Button(onClick = { onVerDetalhes(nomeParaConsulta) }) { Text("Ver detalhes da planta") }
+                    Button(
+                        onClick = { onVerDetalhes(nomeParaConsulta) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                    ) { Text("Ver cuidados da planta") }
                 } else {
-                    OutlinedButton(onClick = { onVerDetalhes(nomeParaConsulta) }) { Text("Ver detalhes") }
+                    TextButton(onClick = { onVerDetalhes(nomeParaConsulta) }) { Text("Ver cuidados") }
                 }
             }
         }

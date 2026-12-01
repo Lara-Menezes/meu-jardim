@@ -1,0 +1,107 @@
+package com.example.meujardim.ui.identificacao
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.example.meujardim.data.repository.ConsultaCuidados
+import com.example.meujardim.data.repository.PerenualRepository
+
+@Composable
+internal fun DetalhesPlantaScreen(nomeCientifico: String, onVoltar: () -> Unit) {
+    val contexto = LocalContext.current.applicationContext
+    var tentativa by remember(nomeCientifico) { mutableIntStateOf(0) }
+    val estado = key(nomeCientifico, tentativa) {
+        val consulta by produceState<ConsultaCuidados>(ConsultaCuidados.Carregando) {
+            value = PerenualRepository.consultar(contexto, nomeCientifico)
+        }
+        consulta
+    }
+
+    PaginaIdentificacao {
+        TextButton(onClick = onVoltar) { Text("‹ Voltar ao resultado") }
+        CabecalhoPagina("Cuidados com a planta")
+        Text(nomeCientifico, style = MaterialTheme.typography.titleLarge)
+        when (estado) {
+            ConsultaCuidados.Carregando ->
+                ConsultaEmAndamento("Buscando os cuidados", "Estamos procurando orientações de rega, luz e solo para esta espécie.")
+            ConsultaCuidados.SemCorrespondencia -> Text("Ainda não temos orientações de cuidado para essa espécie. Você pode voltar ao resultado para rever a identificação.")
+            is ConsultaCuidados.Erro -> {
+                Text(estado.mensagem)
+                if (estado.podeTentarNovamente) {
+                    Button(onClick = { tentativa++ }) { Text("Tentar novamente") }
+                }
+            }
+            is ConsultaCuidados.Sucesso -> {
+                val cuidados = estado.cuidados
+                val campos = listOf(
+                    "Rega" to cuidados.watering?.let(::traduzir),
+                    "Luz" to formatarLista(cuidados.sunlight),
+                    "Solo" to formatarLista(cuidados.soil),
+                    "Manutenção" to cuidados.maintenance?.let(::traduzir),
+                    "Nível de cuidado" to cuidados.nivelDeCuidado?.let(::traduzir)
+                ).filter { (_, valor) -> !valor.isNullOrBlank() }
+
+                campos.forEach { (titulo, valor) ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        Column(
+                            Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                titulo, style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(valor.orEmpty(), style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+                Text("Fonte: Perenual", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+private fun formatarLista(valores: List<String?>?) = valores.orEmpty().filterNotNull()
+    .filter { it.isNotBlank() }.joinToString(", ", transform = ::traduzir)
+
+private fun traduzir(valor: String): String = when (valor.trim().lowercase().replace('_', ' ')) {
+    "frequent" -> "Frequente"
+    "average" -> "Moderada"
+    "minimum" -> "Mínima"
+    "none" -> "Nenhuma"
+    "full sun" -> "Sol pleno"
+    "part shade", "partial shade" -> "Meia-sombra"
+    "sun-part shade" -> "Sol pleno a meia-sombra"
+    "full shade" -> "Sombra"
+    "low" -> "Baixa"
+    "medium", "moderate" -> "Média"
+    "high" -> "Alta"
+    "easy" -> "Fácil"
+    "hard", "difficult" -> "Difícil"
+    "well-drained", "well drained" -> "Bem drenado"
+    "dry" -> "Seco"
+    "rocky" -> "Rochoso"
+    else -> valor
+}

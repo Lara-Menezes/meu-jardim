@@ -30,7 +30,7 @@ class PlantNetRepository(
     private val apiKey: String
 ) {
     suspend fun identificar(uri: Uri): IdentificacaoResultado = withContext(Dispatchers.IO) {
-        if (apiKey.isBlank()) return@withContext falha("Configure a chave da Pl@ntNet para identificar plantas.")
+        if (apiKey.isBlank()) return@withContext falha("A identificação por foto está indisponível no momento.")
         try {
             imagens.comFotoMultipart(uri) { foto ->
                 val orgao = "auto".toRequestBody("text/plain".toMediaType())
@@ -38,16 +38,16 @@ class PlantNetRepository(
                 if (!resposta.isSuccessful) {
                     resposta.errorBody()?.close()
                     return@comFotoMultipart when (resposta.code()) {
-                        400, 415, 422 -> falha("A Pl@ntNet não conseguiu ler a foto. Escolha outra imagem.")
-                        401, 403 -> falha("A chave da Pl@ntNet é inválida ou não tem acesso.")
+                        400, 415, 422 -> falha("Não conseguimos analisar essa foto. Escolha outra imagem.")
+                        401, 403 -> falha("A identificação por foto está indisponível no momento.")
                         404 -> IdentificacaoResultado.Nenhuma
                         413 -> falha("A imagem é grande demais. Escolha uma foto menor.")
-                        429 -> falha("O limite de consultas da Pl@ntNet foi atingido. Tente mais tarde.")
-                        else -> falha("A Pl@ntNet retornou um erro (HTTP ${resposta.code()}). Tente novamente.")
+                        429 -> falha("As identificações estão temporariamente limitadas. Tente mais tarde.")
+                        else -> falha("Não foi possível identificar a planta agora. Tente novamente.")
                     }
                 }
                 val corpo = resposta.body()
-                    ?: return@comFotoMultipart falha("A Pl@ntNet devolveu uma resposta vazia. Tente novamente.")
+                    ?: return@comFotoMultipart falha("Não foi possível carregar o resultado. Tente novamente.")
                 val especies = corpo.melhoresResultados()
                 if (especies.isEmpty()) IdentificacaoResultado.Nenhuma
                 else IdentificacaoResultado.Encontradas(especies)
@@ -61,11 +61,11 @@ class PlantNetRepository(
         } catch (_: UnknownHostException) {
             falha("Não foi possível conectar. Verifique sua internet e tente novamente.")
         } catch (_: ConnectException) {
-            falha("A Pl@ntNet está inacessível. Verifique sua conexão e tente novamente.")
+            falha("Não foi possível conectar. Verifique sua conexão e tente novamente.")
         } catch (_: InterruptedIOException) {
             falha("A identificação demorou demais. Tente novamente.")
         } catch (_: EOFException) {
-            falha("A Pl@ntNet devolveu uma resposta vazia ou incompleta. Tente novamente.")
+            falha("Não foi possível carregar o resultado. Tente novamente.")
         } catch (_: MalformedJsonException) {
             respostaInvalida()
         } catch (_: JsonParseException) {
@@ -80,5 +80,5 @@ class PlantNetRepository(
 
     private fun falha(mensagem: String) = IdentificacaoResultado.Falha(mensagem)
 
-    private fun respostaInvalida() = falha("A Pl@ntNet devolveu uma resposta inválida. Tente novamente.")
+    private fun respostaInvalida() = falha("Não foi possível carregar o resultado. Tente novamente.")
 }
