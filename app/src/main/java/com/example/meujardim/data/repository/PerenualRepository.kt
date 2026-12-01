@@ -1,13 +1,18 @@
 package com.example.meujardim.data.repository
 
-import android.content.Context
+import android.util.Log
 import com.example.meujardim.BuildConfig
+import com.example.meujardim.data.model.EspecieParaCuidados
 import com.example.meujardim.data.model.PerenualCuidados
+import com.example.meujardim.data.model.PerenualEspecie
+import com.example.meujardim.data.remote.PerenualApi
 import com.example.meujardim.data.remote.PerenualRetrofit
 import com.google.gson.JsonParseException
+import com.google.gson.stream.MalformedJsonException
+import java.io.EOFException
 import java.io.IOException
+import java.text.Normalizer
 import kotlinx.coroutines.CancellationException
-import retrofit2.HttpException
 import retrofit2.Response
 
 internal sealed interface ConsultaCuidados {
@@ -17,88 +22,157 @@ internal sealed interface ConsultaCuidados {
     data class Erro(val mensagem: String, val podeTentarNovamente: Boolean = true) : ConsultaCuidados
 }
 
-internal object PerenualRepository {
-    private const val VALIDADE_AUSENCIA_MS = 7 * 24 * 60 * 60 * 1000L
+internal class PerenualRepository(
+    private val api: PerenualApi = PerenualRetrofit.api,
+    private val chave: String = BuildConfig.PERENUAL_API_KEY,
+    private val diagnostico: (String) -> Unit = { mensagem ->
+        if (BuildConfig.DEBUG) Log.d("BuscaPerenual", mensagem)
+    }
+) {
+    suspend fun consultar(especie: EspecieParaCuidados): ConsultaCuidados {
+        if (chave.isBlank()) return falha("chave ausente", "A consulta de cuidados está indisponível no momento.", false)
+        val alvos = listOfNotNull(especie.nomeSemAutor, especie.nomeCompleto)
+            .map(::normalizar).filter(String::isNotBlank).toSet()
+        if (alvos.isEmpty()) return semCorrespondencia("identificação sem nome científico")
 
-    fun semCuidadosConhecidos(contexto: Context, nomeCientifico: String): Boolean =
-        preferencias(contexto).getLong(chaveEspecie(nomeCientifico), 0L) > System.currentTimeMillis()
-
-    suspend fun consultar(contexto: Context, nomeCientifico: String): ConsultaCuidados {
-        if (semCuidadosConhecidos(contexto, nomeCientifico)) return ConsultaCuidados.SemCorrespondencia
-        val chave = BuildConfig.PERENUAL_API_KEY
-        if (chave.isBlank()) {
-            return ConsultaCuidados.Erro("A consulta de cuidados está indisponível no momento.", false)
-        }
-
+        val nomePrincipal = compactar(especie.nomeSemAutor).ifBlank { compactar(especie.nomeCompleto) }
+        val especieSemSubdivisao = nomePrincipal.split(' ').size == 2
         return try {
-            val api = PerenualRetrofit.api
-            val nome = normalizar(nomeCientifico)
-            val lista = api.buscar(chave, nome).corpo() ?: return respostaInvalida()
-            val resultado = lista.data?.filterNotNull() ?: return respostaInvalida()
-            val id = resultado.firstNotNullOfOrNull { especie ->
-                especie.id?.takeIf { id ->
-                    id > 0 && especie.nomesCientificos.orEmpty().any {
-                        it != null && normalizar(it).equals(nome, ignoreCase = true)
+            for (busca in montarBuscas(especie, nomePrincipal)) {
+                var pagina = 1
+                while (pagina <= busca.limitePaginas) {
+                    registrar("buscando estratégia=${busca.estrategia} termo=${busca.termo} página=$pagina")
+                    val resposta = api.buscar(chave, busca.termo, pagina)
+                    registrar("estratégia=${busca.estrategia} termo=${busca.termo} página=$pagina HTTP=${resposta.code()}")
+                    if (!resposta.isSuccessful) return tratarHttp(resposta, "listagem")
+                    val lista = resposta.body() ?: return respostaInvalida("listagem sem corpo")
+                    val candidatos = lista.data ?: return respostaInvalida("listagem sem campo data")
+                    registrar("estratégia=${busca.estrategia} página=$pagina resultados=${candidatos.size}")
+                    val candidata = candidatos.filterNotNull()
+                        .filter { it.corresponde(alvos, especieSemSubdivisao) }
+                        .maxByOrNull { if (it.nomesCientificos.orEmpty().firstOrNull()?.let(::normalizar) in alvos) 1 else 0 }
+                    if (candidata != null) {
+                        registrar("espécie selecionada=${candidata.nomesCientificos.orEmpty().firstOrNull()} id=${candidata.id}")
+                        return consultarDetalhes(candidata)
                     }
+                    if (pagina >= (lista.ultimaPagina ?: 1)) break
+                    if (pagina == busca.limitePaginas) registrar("limite de páginas para estratégia=${busca.estrategia}")
+                    pagina++
                 }
-            } ?: return registrarAusencia(contexto, nome)
-
-            val detalhes = api.consultar(id, chave)
-            if (detalhes.code() == 404) {
-                detalhes.errorBody()?.close()
-                return registrarAusencia(contexto, nome)
             }
-            if (detalhes.code() == 429 &&
-                detalhes.headers()["X-RateLimit-Remaining"]?.toIntOrNull()?.let { it > 0 } == true
-            ) {
-                val mensagem = detalhes.errorBody()?.use { it.string() }.orEmpty()
-                if (Regex("upgrade|premium|subscription", RegexOption.IGNORE_CASE).containsMatchIn(mensagem)) {
-                    return registrarAusencia(contexto, nome)
-                }
-                return limiteTemporario()
-            }
-            val cuidados = detalhes.corpo() ?: return respostaInvalida()
-            if (cuidados.temOrientacoes) ConsultaCuidados.Sucesso(cuidados)
-            else registrarAusencia(contexto, nome)
-        } catch (erro: HttpException) {
-            erro.response()?.errorBody()?.close()
-            when (erro.code()) {
-                401, 403 -> ConsultaCuidados.Erro("As orientações de cuidado estão indisponíveis no momento.", false)
-                404 -> ConsultaCuidados.SemCorrespondencia
-                429 -> limiteTemporario()
-                else -> ConsultaCuidados.Erro("Não foi possível buscar os cuidados agora. Tente novamente.")
-            }
-        } catch (_: IOException) {
-            ConsultaCuidados.Erro("Não foi possível buscar os cuidados. Verifique sua conexão e tente novamente.")
+            semCorrespondencia("nenhuma correspondência científica nas páginas consultadas")
+        } catch (erro: CancellationException) {
+            throw erro
+        } catch (_: EOFException) {
+            respostaInvalida("corpo vazio ou truncado")
+        } catch (_: MalformedJsonException) {
+            respostaInvalida("JSON malformado")
         } catch (_: JsonParseException) {
-            respostaInvalida()
-        } catch (erro: IllegalStateException) {
-            if (erro is CancellationException) throw erro
-            respostaInvalida()
+            respostaInvalida("JSON incompatível com o modelo")
+        } catch (_: IllegalStateException) {
+            respostaInvalida("tipo inesperado na resposta")
+        } catch (_: IOException) {
+            falha("falha de transporte", "Não foi possível buscar os cuidados. Verifique sua conexão e tente novamente.")
         }
     }
 
-    private fun registrarAusencia(contexto: Context, nome: String): ConsultaCuidados {
-        preferencias(contexto).edit()
-            .putLong(chaveEspecie(nome), System.currentTimeMillis() + VALIDADE_AUSENCIA_MS)
-            .apply()
+    private suspend fun consultarDetalhes(especie: PerenualEspecie): ConsultaCuidados {
+        val id = requireNotNull(especie.id)
+        val resposta = api.consultar(id, chave)
+        registrar("detalhes id=$id HTTP=${resposta.code()}")
+        if (!resposta.isSuccessful) return tratarHttp(resposta, "detalhes")
+        val cuidados = resposta.body() ?: return respostaInvalida("detalhes sem corpo")
+        if (cuidados.id != null && cuidados.id != id) return respostaInvalida("ID diferente nos detalhes")
+
+        val nomesLista = especie.nomesCientificos.orEmpty().filterNotNull().map(::normalizar).toSet()
+        val nomesDetalhe = cuidados.nomesCientificos.orEmpty().filterNotNull().map(::normalizar).filter(String::isNotBlank)
+        if (nomesDetalhe.isNotEmpty() && nomesDetalhe.none { it in nomesLista }) {
+            return respostaInvalida("nome científico divergente nos detalhes")
+        }
+        return if (cuidados.temOrientacoes) ConsultaCuidados.Sucesso(cuidados)
+        else semCorrespondencia("espécie encontrada, detalhes sem orientações")
+    }
+
+    private fun PerenualEspecie.corresponde(alvos: Set<String>, especieSemSubdivisao: Boolean): Boolean {
+        if (id == null || id <= 0) return false
+        if (especieSemSubdivisao && listOf(cultivar, subspecies, variety).any { !it.isNullOrBlank() }) return false
+        // A Perenual pode trazer mais de um nome científico no mesmo registro.
+        return nomesCientificos.orEmpty().filterNotNull().any { normalizar(it) in alvos }
+    }
+
+    private fun montarBuscas(especie: EspecieParaCuidados, nomePrincipal: String): List<Busca> {
+        val termosVistos = mutableSetOf<String>()
+        val genero = compactar(especie.genero)
+        return buildList {
+            fun incluir(termo: String, estrategia: String, limitePaginas: Int) {
+                val limpo = compactar(termo)
+                if (limpo.isNotBlank() && termosVistos.add(normalizar(limpo))) {
+                    add(Busca(limpo, estrategia, limitePaginas))
+                }
+            }
+            incluir(nomePrincipal, "científico", 2)
+            // Reserva a busca mais ampla para o fim, mesmo se o gênero vier na lista de nomes comuns.
+            especie.nomesPopulares.asSequence().map(::compactar)
+                .filter { it.isNotBlank() && normalizar(it) != normalizar(genero) && normalizar(it) !in termosVistos }
+                .distinctBy(::normalizar).take(3).forEach { incluir(it, "popular", 1) }
+            especie.nomesPopularesEmIngles.asSequence().map(::compactar)
+                .filter { it.isNotBlank() && normalizar(it) != normalizar(genero) && normalizar(it) !in termosVistos }
+                .take(1).forEach { incluir(it, "popular em inglês", 1) }
+            incluir(genero, "gênero", 2)
+        }
+    }
+
+    private fun tratarHttp(resposta: Response<*>, etapa: String): ConsultaCuidados {
+        val codigo = resposta.code()
+        val mensagem = resposta.errorBody()?.use {
+            // O corpo é usado só para classificar a falha e nunca vai para o Logcat.
+            if (codigo in setOf(402, 403, 429)) {
+                val fonte = it.source()
+                fonte.request(4096)
+                fonte.readUtf8(minOf(4096L, fonte.buffer.size))
+            } else ""
+        }.orEmpty()
+        val motivo = "$etapa HTTP=$codigo"
+        return when {
+            codigo == 402 || (codigo in setOf(403, 429) && restricaoPlano.containsMatchIn(mensagem)) ->
+                falha("$motivo restrição do plano", "O plano da Perenual não dá acesso a estes cuidados.", false)
+            codigo == 401 || codigo == 403 ->
+                falha("$motivo acesso negado", "O acesso à consulta da Perenual foi negado.", false)
+            codigo == 429 ->
+                falha("$motivo limite de consultas", "As consultas de cuidados estão temporariamente limitadas. Tente mais tarde.")
+            codigo == 404 ->
+                falha("$motivo recurso indisponível", "A Perenual não disponibilizou o recurso de cuidados solicitado.")
+            else -> falha(motivo, "Não foi possível buscar os cuidados agora. Tente novamente.")
+        }
+    }
+
+    private fun registrar(mensagem: String) {
+        diagnostico(if (chave.isBlank()) mensagem else mensagem.replace(chave, "[oculta]"))
+    }
+
+    private fun semCorrespondencia(motivo: String): ConsultaCuidados {
+        registrar("cuidados indisponíveis: $motivo")
         return ConsultaCuidados.SemCorrespondencia
     }
 
-    private fun preferencias(contexto: Context) =
-        contexto.getSharedPreferences("perenual_sem_cuidados", Context.MODE_PRIVATE)
+    private fun respostaInvalida(motivo: String): ConsultaCuidados =
+        falha(motivo, "Não foi possível carregar os cuidados. Tente novamente.")
 
-    private fun chaveEspecie(nome: String) = normalizar(nome).lowercase()
-
-    private fun <T> Response<T>.corpo(): T? {
-        if (!isSuccessful) throw HttpException(this)
-        return body()
+    private fun falha(motivo: String, mensagem: String, repetir: Boolean = true): ConsultaCuidados.Erro {
+        registrar("consulta interrompida: $motivo")
+        return ConsultaCuidados.Erro(mensagem, repetir)
     }
 
-    private fun normalizar(nome: String) = nome.trim().replace(Regex("\\s+"), " ")
+    private data class Busca(val termo: String, val estrategia: String, val limitePaginas: Int)
 
-    private fun limiteTemporario() =
-        ConsultaCuidados.Erro("As consultas de cuidados estão temporariamente limitadas. Tente mais tarde.")
+    private companion object {
+        val espacos = Regex("[\\s\\p{Z}]+")
+        val diacriticos = Regex("\\p{M}+")
+        val restricaoPlano = Regex("upgrade|premium|subscription|paid plan", RegexOption.IGNORE_CASE)
 
-    private fun respostaInvalida() = ConsultaCuidados.Erro("Não foi possível carregar os cuidados. Tente novamente.")
+        fun compactar(nome: String?): String = nome.orEmpty().replace(espacos, " ").trim()
+
+        fun normalizar(nome: String): String =
+            Normalizer.normalize(compactar(nome), Normalizer.Form.NFD).replace(diacriticos, "").lowercase()
+    }
 }

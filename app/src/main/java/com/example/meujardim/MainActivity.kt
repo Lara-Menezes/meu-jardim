@@ -27,8 +27,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.meujardim.data.model.DadosPlantaJardim
-import com.example.meujardim.data.model.dadosParaJardim
+import com.example.meujardim.data.model.EspecieIdentificada
+import com.example.meujardim.data.model.especieIdentificada
 import com.example.meujardim.ui.identificacao.BoasVindasScreen
 import com.example.meujardim.ui.identificacao.IdentificacaoScreen
 import com.example.meujardim.ui.identificacao.DetalhesPlantaScreen
@@ -67,7 +67,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun NavegacaoPrincipal() {
     var aba by rememberSaveable { mutableStateOf(AbaPrincipal.Identificar) }
-    var especie by rememberSaveable { mutableStateOf<DadosPlantaJardim?>(null) }
+    var especie by key("especie-com-consulta") {
+        rememberSaveable { mutableStateOf<EspecieIdentificada?>(null) }
+    }
     var plantaId by rememberSaveable { mutableStateOf<String?>(null) }
     val jardim: JardimViewModel = viewModel()
     val estadoJardim by jardim.estado.collectAsStateWithLifecycle()
@@ -138,13 +140,13 @@ private fun NavegacaoPrincipal() {
                 AbaPrincipal.Identificar -> {
                     val selecionada = especie
                     if (selecionada == null) {
-                        IdentificacaoScreen(onVerDetalhes = { especie = it.dadosParaJardim() })
+                        IdentificacaoScreen(onVerDetalhes = { especie = it.especieIdentificada() })
                     } else {
                         DetalhesPlantaScreen(
                             especie = selecionada,
                             estadoCadastro = estadoJardim.cadastro,
                             onCadastrar = { cuidados, apelido, localizacao, observacoes ->
-                                jardim.cadastrar(selecionada, cuidados, apelido, localizacao, observacoes)
+                                jardim.cadastrar(selecionada.dados, cuidados, apelido, localizacao, observacoes)
                             },
                             onFecharCadastro = jardim::limparCadastro,
                             onVoltar = { especie = null },

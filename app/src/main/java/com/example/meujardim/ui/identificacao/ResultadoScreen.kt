@@ -4,11 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import com.example.meujardim.data.model.PlantNetResult
-import com.example.meujardim.data.repository.PerenualRepository
 import kotlin.math.roundToInt
 
 @Composable
@@ -36,9 +34,7 @@ private fun CardEspecie(resultado: PlantNetResult, principal: Boolean, onVerDeta
     val confianca = resultado.score?.times(100)?.roundToInt() ?: return
     val popular = especie.nomePopular.orEmpty()
     val cientifico = especie.nomeCientifico.orEmpty()
-    val nomeParaConsulta = especie.nomeParaConsulta
-    val semCuidados = nomeParaConsulta == null ||
-        PerenualRepository.semCuidadosConhecidos(LocalContext.current, nomeParaConsulta)
+    val semCuidados = especie.nomeCientifico == null
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,

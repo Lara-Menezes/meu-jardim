@@ -11,54 +11,43 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.example.meujardim.data.model.DadosPlantaJardim
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.meujardim.data.model.EspecieIdentificada
 import com.example.meujardim.data.model.PerenualCuidados
 import com.example.meujardim.data.repository.ConsultaCuidados
 import com.example.meujardim.ui.jardim.CadastroJardimUiState
 import com.example.meujardim.ui.jardim.CadastroPlantaDialog
-import com.example.meujardim.data.repository.PerenualRepository
 
 @Composable
 internal fun DetalhesPlantaScreen(
-    especie: DadosPlantaJardim,
+    especie: EspecieIdentificada,
     estadoCadastro: CadastroJardimUiState,
     onCadastrar: (PerenualCuidados?, String, String, String) -> Unit,
     onFecharCadastro: () -> Unit,
     onVoltar: () -> Unit,
-    onAbrirJardim: () -> Unit
+    onAbrirJardim: () -> Unit,
+    cuidadosViewModel: CuidadosPlantaViewModel = viewModel()
 ) {
-    val contexto = LocalContext.current.applicationContext
-    val nomeParaConsulta = especie.nomeCientificoSemAutor
-    val nomeExibido = especie.nomePopular ?: especie.nomeCientifico ?: "Planta identificada"
-    var tentativa by remember(nomeParaConsulta) { mutableIntStateOf(0) }
+    val dados = especie.dados
+    val nomeExibido = dados.nomePopular ?: dados.nomeCientifico ?: "Planta identificada"
     var cadastroAberto by rememberSaveable { mutableStateOf(false) }
-    val estado = if (nomeParaConsulta.isNullOrBlank()) {
-        ConsultaCuidados.SemCorrespondencia
-    } else {
-        key(nomeParaConsulta, tentativa) {
-            val consulta by produceState<ConsultaCuidados>(ConsultaCuidados.Carregando) {
-                value = PerenualRepository.consultar(contexto, nomeParaConsulta)
-            }
-            consulta
-        }
-    }
+    val estadoConsulta by cuidadosViewModel.estado.collectAsStateWithLifecycle()
+    val estado = estadoConsulta.takeIf { it.especie == especie.consulta }?.consulta ?: ConsultaCuidados.Carregando
+    LaunchedEffect(especie.consulta) { cuidadosViewModel.carregar(especie.consulta) }
     val cuidados = (estado as? ConsultaCuidados.Sucesso)?.cuidados
 
     PaginaIdentificacao {
         TextButton(onClick = onVoltar) { Text("‹ Voltar ao resultado") }
         CabecalhoPagina("Cuidados com a planta")
-        Text(especie.nomeCientifico ?: nomeExibido, style = MaterialTheme.typography.titleLarge)
+        Text(dados.nomeCientifico ?: nomeExibido, style = MaterialTheme.typography.titleLarge)
         Button(
             onClick = { cadastroAberto = true },
             enabled = estado != ConsultaCuidados.Carregando,
@@ -73,41 +62,12 @@ internal fun DetalhesPlantaScreen(
             is ConsultaCuidados.Erro -> {
                 Text(estado.mensagem)
                 if (estado.podeTentarNovamente) {
-                    Button(onClick = { tentativa++ }) { Text("Tentar novamente") }
+                    Button(onClick = { cuidadosViewModel.carregar(especie.consulta, repetir = true) }) { Text("Tentar novamente") }
                 }
             }
-            is ConsultaCuidados.Sucesso -> {
-                val cuidados = estado.cuidados
-                val campos = listOf(
-                    "Rega" to cuidados.watering?.let(::traduzir),
-                    "Luz" to formatarLista(cuidados.sunlight),
-                    "Solo" to formatarLista(cuidados.soil),
-                    "Manutenção" to cuidados.maintenance?.let(::traduzir),
-                    "Nível de cuidado" to cuidados.nivelDeCuidado?.let(::traduzir)
-                ).filter { (_, valor) -> !valor.isNullOrBlank() }
-
-                campos.forEach { (titulo, valor) ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
-                    ) {
-                        Column(
-                            Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                titulo, style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(valor.orEmpty(), style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                }
-                Text("Fonte: Perenual", style = MaterialTheme.typography.labelMedium)
-            }
+            is ConsultaCuidados.Sucesso -> Unit
         }
+        if (estado != ConsultaCuidados.Carregando) CamposCuidados(cuidados)
     }
     if (cadastroAberto) {
         val fechar = {
@@ -128,6 +88,32 @@ internal fun DetalhesPlantaScreen(
             }
         )
     }
+}
+
+@Composable
+private fun CamposCuidados(cuidados: PerenualCuidados?) {
+    val campos = listOf(
+        "Rega" to cuidados?.watering?.let(::traduzir),
+        "Luz" to formatarLista(cuidados?.sunlight),
+        "Solo" to formatarLista(cuidados?.soil),
+        "Manutenção" to cuidados?.maintenance?.let(::traduzir),
+        "Nível de cuidado" to cuidados?.nivelDeCuidado?.let(::traduzir)
+    )
+    campos.forEach { (titulo, valor) ->
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Column(
+                Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(titulo, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(valor?.takeUnless(String::isBlank) ?: "Não informado", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+    if (cuidados != null) Text("Fonte: Perenual", style = MaterialTheme.typography.labelMedium)
 }
 
 internal fun formatarLista(valores: List<String?>?) = valores.orEmpty().filterNotNull()
