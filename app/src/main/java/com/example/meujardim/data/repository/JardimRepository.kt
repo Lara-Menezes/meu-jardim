@@ -2,6 +2,7 @@ package com.example.meujardim.data.repository
 
 import com.example.meujardim.data.model.DadosPlantaJardim
 import com.example.meujardim.data.model.PlantaJardim
+import com.example.meujardim.data.model.comTextosDeCadastro
 import com.example.meujardim.data.remote.JardimApi
 import com.example.meujardim.data.remote.JardimRetrofit
 import com.google.gson.JsonParseException
@@ -29,7 +30,7 @@ internal class JardimRepository(private val api: JardimApi = JardimRetrofit.api)
         executarComId(id, api::buscarPlantaPorId)
 
     suspend fun cadastrarPlanta(planta: DadosPlantaJardim): ResultadoJardim<PlantaJardim> =
-        executar({ api.cadastrarPlanta(planta) }) { resposta ->
+        executar({ api.cadastrarPlanta(planta.comTextosDeCadastro()) }) { resposta ->
             resposta.body()?.takeIf { !it.id.isNullOrBlank() }
         }
 

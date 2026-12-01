@@ -130,10 +130,10 @@ internal fun DetalhesPlantaScreen(
     }
 }
 
-private fun formatarLista(valores: List<String?>?) = valores.orEmpty().filterNotNull()
+internal fun formatarLista(valores: List<String?>?) = valores.orEmpty().filterNotNull()
     .filter { it.isNotBlank() }.joinToString(", ", transform = ::traduzir)
 
-private fun traduzir(valor: String): String = when (valor.trim().lowercase().replace('_', ' ')) {
+internal fun traduzir(valor: String): String = when (valor.trim().lowercase().replace('_', ' ')) {
     "frequent" -> "Frequente"
     "average" -> "Moderada"
     "minimum" -> "Mínima"

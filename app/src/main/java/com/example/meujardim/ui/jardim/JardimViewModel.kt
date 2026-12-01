@@ -22,6 +22,7 @@ internal class JardimViewModel(
     private val _estado = MutableStateFlow(JardimUiState())
     val estado = _estado.asStateFlow()
     private var consulta: Job? = null
+    private var consultaDetalhe: Job? = null
 
     fun atualizarLista() {
         if (consulta?.isActive == true) return
@@ -58,10 +59,7 @@ internal class JardimViewModel(
             when (val resultado = repositorio.cadastrarPlanta(dados)) {
                 is ResultadoJardim.Sucesso -> {
                     _estado.update { it.copy(cadastro = CadastroJardimUiState.Sucesso) }
-                    // Uma consulta iniciada antes do POST pode conter uma lista desatualizada.
-                    consulta?.cancel()
-                    consulta = null
-                    atualizarLista()
+                    atualizarListaAposMudanca()
                 }
                 is ResultadoJardim.Erro -> _estado.update {
                     it.copy(cadastro = CadastroJardimUiState.Erro(resultado.mensagem))
@@ -75,5 +73,83 @@ internal class JardimViewModel(
             if (it.cadastro == CadastroJardimUiState.Cadastrando) it
             else it.copy(cadastro = CadastroJardimUiState.Inicial)
         }
+    }
+
+    fun abrirDetalhes(id: String, recarregar: Boolean = false) {
+        if (_estado.value.detalhe?.id == id && !recarregar) return
+        if ((_estado.value.detalhe as? DetalheJardimUiState.Planta)?.operacao?.emAndamento == true) return
+
+        consultaDetalhe?.cancel()
+        _estado.update { it.copy(detalhe = DetalheJardimUiState.Carregando(id)) }
+        consultaDetalhe = viewModelScope.launch {
+            val resultado = repositorio.buscarPlantaPorId(id)
+            ensureActive()
+            val detalhe = when (resultado) {
+                is ResultadoJardim.Sucesso -> DetalheJardimUiState.Planta(id, resultado.dados)
+                is ResultadoJardim.Erro -> DetalheJardimUiState.Erro(id, resultado.mensagem)
+            }
+            _estado.update { it.copy(detalhe = detalhe) }
+        }
+    }
+
+    fun fecharDetalhes() {
+        if ((_estado.value.detalhe as? DetalheJardimUiState.Planta)?.operacao?.emAndamento == true) return
+        consultaDetalhe?.cancel()
+        _estado.update { it.copy(detalhe = null) }
+    }
+
+    fun editarPlanta(id: String, apelido: String, localizacao: String, observacoes: String) {
+        val planta = plantaDisponivel(id) ?: return
+        mudarOperacao(planta, OperacaoPlantaUiState.Salvando)
+        // O PUT do MockAPI atualiza os campos presentes. Campos alheios à edição ficam fora do JSON.
+        val dados = DadosPlantaJardim(
+            apelido = apelido.trim(),
+            localizacao = localizacao.trim(),
+            observacoes = observacoes.trim()
+        )
+        viewModelScope.launch {
+            when (val resultado = repositorio.atualizarPlanta(id, dados)) {
+                is ResultadoJardim.Sucesso -> {
+                    val detalhe = DetalheJardimUiState.Planta(id, resultado.dados, OperacaoPlantaUiState.Editada)
+                    _estado.update { it.copy(detalhe = detalhe) }
+                    atualizarListaAposMudanca()
+                }
+                is ResultadoJardim.Erro -> mudarOperacao(planta, OperacaoPlantaUiState.Erro(resultado.mensagem))
+            }
+        }
+    }
+
+    fun excluirPlanta(id: String) {
+        val planta = plantaDisponivel(id) ?: return
+        mudarOperacao(planta, OperacaoPlantaUiState.Excluindo)
+        viewModelScope.launch {
+            when (val resultado = repositorio.excluirPlanta(id)) {
+                is ResultadoJardim.Sucesso -> {
+                    _estado.update { it.copy(detalhe = DetalheJardimUiState.Excluida(id)) }
+                    atualizarListaAposMudanca()
+                }
+                is ResultadoJardim.Erro -> mudarOperacao(planta, OperacaoPlantaUiState.Erro(resultado.mensagem))
+            }
+        }
+    }
+
+    fun limparOperacao(id: String) {
+        val planta = plantaDisponivel(id) ?: return
+        mudarOperacao(planta, OperacaoPlantaUiState.Inicial)
+    }
+
+    private fun plantaDisponivel(id: String): DetalheJardimUiState.Planta? =
+        (_estado.value.detalhe as? DetalheJardimUiState.Planta)
+            ?.takeIf { it.id == id && !it.operacao.emAndamento }
+
+    private fun mudarOperacao(planta: DetalheJardimUiState.Planta, operacao: OperacaoPlantaUiState) {
+        _estado.update { it.copy(detalhe = planta.copy(operacao = operacao)) }
+    }
+
+    private fun atualizarListaAposMudanca() {
+        // Um GET iniciado antes da gravação pode trazer uma lista desatualizada.
+        consulta?.cancel()
+        consulta = null
+        atualizarLista()
     }
 }

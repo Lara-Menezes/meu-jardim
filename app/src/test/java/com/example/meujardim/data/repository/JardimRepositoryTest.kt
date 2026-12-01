@@ -63,16 +63,41 @@ class JardimRepositoryTest {
     }
 
     @Test
+    fun `envia textos opcionais vazios no JSON do cadastro`() = runBlocking {
+        val (repositorio, chamadas) = simular(201, """{"id":"21","nomeCientifico":"Aloe vera"}""")
+        repositorio.cadastrarPlanta(DadosPlantaJardim(nomeCientifico = "Aloe vera", posicaoJardim = -1))
+
+        val json = lerJson(chamadas.single())
+        assertEquals("Aloe vera", json.get("nomeCientifico").asString)
+        assertEquals(-1, json.get("posicaoJardim").asInt)
+        assertFalse(json.has("id"))
+        val opcionais = setOf(
+            "nomePopular", "nomeCientificoSemAutor", "genero", "familia", "urlImagem", "autorImagem",
+            "licencaImagem", "rega", "iluminacao", "solo", "manutencao", "nivelDeCuidado", "apelido",
+            "localizacao", "observacoes", "dataCadastro", "dataUltimaRega"
+        )
+        assertEquals(opcionais + setOf("nomeCientifico", "posicaoJardim"), json.keySet())
+        opcionais.forEach { campo ->
+            assertTrue(campo, json.getAsJsonPrimitive(campo).isString)
+            assertEquals(campo, "", json.get(campo).asString)
+        }
+    }
+
+    @Test
     fun `atualiza a planta e envia o id somente no caminho`() = runBlocking {
         val (repositorio, chamadas) = simular(200, """{"id":"2","apelido":"Novo apelido"}""")
 
-        val resultado = repositorio.atualizarPlanta("2", DadosPlantaJardim(apelido = "Novo apelido"))
+        val resultado = repositorio.atualizarPlanta(
+            "2", DadosPlantaJardim(apelido = "Novo apelido", localizacao = "", observacoes = "Vaso novo")
+        )
         assertEquals(ResultadoJardim.Sucesso(PlantaJardim(id = "2", apelido = "Novo apelido")), resultado)
         val requisicao = chamadas.single()
         conferirRota(requisicao, "PUT", "/api/v1/plantas/2")
         val json = lerJson(requisicao)
-        assertFalse(json.has("id"))
+        assertEquals(setOf("apelido", "localizacao", "observacoes"), json.keySet())
         assertEquals("Novo apelido", json.get("apelido").asString)
+        assertEquals("", json.get("localizacao").asString)
+        assertEquals("Vaso novo", json.get("observacoes").asString)
     }
 
     @Test

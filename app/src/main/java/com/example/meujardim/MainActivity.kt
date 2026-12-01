@@ -17,6 +17,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -30,6 +32,8 @@ import com.example.meujardim.data.model.dadosParaJardim
 import com.example.meujardim.ui.identificacao.BoasVindasScreen
 import com.example.meujardim.ui.identificacao.IdentificacaoScreen
 import com.example.meujardim.ui.identificacao.DetalhesPlantaScreen
+import com.example.meujardim.ui.jardim.DetalheJardimUiState
+import com.example.meujardim.ui.jardim.DetalhesJardimScreen
 import com.example.meujardim.ui.jardim.JardimScreen
 import com.example.meujardim.ui.jardim.JardimViewModel
 import com.example.meujardim.ui.theme.MeuJardimTheme
@@ -64,12 +68,27 @@ class MainActivity : ComponentActivity() {
 private fun NavegacaoPrincipal() {
     var aba by rememberSaveable { mutableStateOf(AbaPrincipal.Identificar) }
     var especie by rememberSaveable { mutableStateOf<DadosPlantaJardim?>(null) }
+    var plantaId by rememberSaveable { mutableStateOf<String?>(null) }
     val jardim: JardimViewModel = viewModel()
     val estadoJardim by jardim.estado.collectAsStateWithLifecycle()
 
+    val operacaoEmAndamento = (estadoJardim.detalhe as? DetalheJardimUiState.Planta)
+        ?.operacao?.emAndamento == true
+    val voltarAoJardim = {
+        plantaId = null
+        jardim.fecharDetalhes()
+    }
+    LaunchedEffect(aba) {
+        if (aba == AbaPrincipal.Jardim) jardim.atualizarLista()
+    }
     BackHandler(enabled = aba == AbaPrincipal.Jardim || especie != null) {
-        if (aba == AbaPrincipal.Jardim) aba = AbaPrincipal.Identificar
-        else especie = null
+        if (!operacaoEmAndamento) {
+            when {
+                plantaId != null -> voltarAoJardim()
+                aba == AbaPrincipal.Jardim -> aba = AbaPrincipal.Identificar
+                else -> especie = null
+            }
+        }
     }
 
     Scaffold(
@@ -80,8 +99,11 @@ private fun NavegacaoPrincipal() {
                     NavigationBarItem(
                         selected = aba == destino,
                         onClick = {
-                            especie = null
-                            aba = destino
+                            if (!operacaoEmAndamento) {
+                                especie = null
+                                voltarAoJardim()
+                                aba = destino
+                            }
                         },
                         icon = { Icon(painterResource(destino.icone), contentDescription = null) },
                         label = { Text(destino.rotulo) }
@@ -92,7 +114,27 @@ private fun NavegacaoPrincipal() {
     ) { espacoDaBarra ->
         Box(Modifier.fillMaxSize().padding(espacoDaBarra).consumeWindowInsets(espacoDaBarra)) {
             when (aba) {
-                AbaPrincipal.Jardim -> JardimScreen(estadoJardim.lista, jardim::atualizarLista)
+                AbaPrincipal.Jardim -> {
+                    val id = plantaId
+                    if (id == null) {
+                        JardimScreen(estadoJardim.lista, jardim::atualizarLista, onAbrir = { plantaId = it })
+                    } else {
+                        key(id) {
+                            LaunchedEffect(id) { jardim.abrirDetalhes(id) }
+                            DetalhesJardimScreen(
+                                estado = estadoJardim.detalhe?.takeIf { it.id == id }
+                                    ?: DetalheJardimUiState.Carregando(id),
+                                onVoltar = voltarAoJardim,
+                                onTentarNovamente = { jardim.abrirDetalhes(id, recarregar = true) },
+                                onSalvar = { apelido, localizacao, observacoes ->
+                                    jardim.editarPlanta(id, apelido, localizacao, observacoes)
+                                },
+                                onExcluir = { jardim.excluirPlanta(id) },
+                                onLimparOperacao = { jardim.limparOperacao(id) }
+                            )
+                        }
+                    }
+                }
                 AbaPrincipal.Identificar -> {
                     val selecionada = especie
                     if (selecionada == null) {

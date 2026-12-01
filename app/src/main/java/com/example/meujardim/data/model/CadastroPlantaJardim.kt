@@ -41,3 +41,25 @@ private fun List<String?>?.comoTexto(): String? = orEmpty().filterNotNull()
     .filterNot(String::isBlank)
     .joinToString(", ")
     .takeUnless(String::isEmpty)
+
+// O Gson omite propriedades nulas. O cadastro envia strings vazias para evitar valores padrão do MockAPI.
+internal fun DadosPlantaJardim.comTextosDeCadastro(): DadosPlantaJardim = copy(
+    nomePopular = nomePopular.orEmpty(),
+    nomeCientifico = nomeCientifico.orEmpty(),
+    nomeCientificoSemAutor = nomeCientificoSemAutor.orEmpty(),
+    genero = genero.orEmpty(),
+    familia = familia.orEmpty(),
+    urlImagem = urlImagem.orEmpty(),
+    autorImagem = autorImagem.orEmpty(),
+    licencaImagem = licencaImagem.orEmpty(),
+    rega = rega.orEmpty(),
+    iluminacao = iluminacao.orEmpty(),
+    solo = solo.orEmpty(),
+    manutencao = manutencao.orEmpty(),
+    nivelDeCuidado = nivelDeCuidado.orEmpty(),
+    apelido = apelido.orEmpty(),
+    localizacao = localizacao.orEmpty(),
+    observacoes = observacoes.orEmpty(),
+    dataCadastro = dataCadastro.orEmpty(),
+    dataUltimaRega = dataUltimaRega.orEmpty()
+)

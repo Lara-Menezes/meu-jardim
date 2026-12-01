@@ -115,6 +115,116 @@ class JardimViewModelTest {
         assertEquals(ListaJardimUiState.Plantas(api.plantas.toList()), vm.estado.value.lista)
     }
 
+    @Test
+    fun `consulta detalhes por id uma vez e permite repetir apos erro`() = runTest(dispatcher) {
+        val vm = JardimViewModel(JardimRepository(api), relogio)
+        vm.abrirDetalhes("2")
+        assertEquals(DetalheJardimUiState.Carregando("2"), vm.estado.value.detalhe)
+        vm.abrirDetalhes("2")
+        advanceUntilIdle()
+        assertTrue(vm.estado.value.detalhe is DetalheJardimUiState.Erro)
+        assertEquals(listOf("2"), api.idsConsultados)
+
+        api.plantas += plantaCadastrada
+        vm.abrirDetalhes("2", recarregar = true)
+        advanceUntilIdle()
+        assertEquals(DetalheJardimUiState.Planta("2", plantaCadastrada), vm.estado.value.detalhe)
+        vm.abrirDetalhes("2")
+        advanceUntilIdle()
+        assertEquals(listOf("2", "2"), api.idsConsultados)
+    }
+
+    @Test
+    fun `edita somente dados pessoais e atualiza detalhes e listagem`() = runTest(dispatcher) {
+        val vm = JardimViewModel(JardimRepository(api), relogio)
+        api.plantas += plantaCadastrada
+        vm.abrirDetalhes("2")
+        advanceUntilIdle()
+
+        vm.editarPlanta("2", "  Aloe da sala ", " ", " Vaso novo ")
+        assertEquals(OperacaoPlantaUiState.Salvando, (vm.estado.value.detalhe as DetalheJardimUiState.Planta).operacao)
+        vm.editarPlanta("2", "Duplicada", "", "")
+        advanceUntilIdle()
+
+        assertEquals(DadosPlantaJardim(apelido = "Aloe da sala", localizacao = "", observacoes = "Vaso novo"),
+            api.edicoes.single())
+        val editada = plantaCadastrada.copy(apelido = "Aloe da sala", localizacao = "", observacoes = "Vaso novo")
+        assertEquals(DetalheJardimUiState.Planta("2", editada, OperacaoPlantaUiState.Editada), vm.estado.value.detalhe)
+        assertEquals(ListaJardimUiState.Plantas(listOf(editada)), vm.estado.value.lista)
+        assertEquals(1, api.consultas)
+    }
+
+    @Test
+    fun `mantem os dados se a edicao falhar e permite tentar novamente`() = runTest(dispatcher) {
+        val vm = JardimViewModel(JardimRepository(api), relogio)
+        api.plantas += plantaCadastrada
+        api.falharAlteracao = true
+        vm.abrirDetalhes("2")
+        advanceUntilIdle()
+
+        vm.editarPlanta("2", "Novo", "", "")
+        advanceUntilIdle()
+        val detalhe = vm.estado.value.detalhe as DetalheJardimUiState.Planta
+        assertTrue(detalhe.operacao is OperacaoPlantaUiState.Erro)
+        assertEquals(plantaCadastrada, detalhe.dados)
+        assertEquals(0, api.consultas)
+
+        api.falharAlteracao = false
+        vm.editarPlanta("2", "Novo", "", "")
+        advanceUntilIdle()
+        assertEquals(OperacaoPlantaUiState.Editada, (vm.estado.value.detalhe as DetalheJardimUiState.Planta).operacao)
+    }
+
+    @Test
+    fun `mantem a planta se a exclusao falhar e retira da lista apos sucesso`() = runTest(dispatcher) {
+        val vm = JardimViewModel(JardimRepository(api), relogio)
+        api.plantas += plantaCadastrada
+        vm.abrirDetalhes("2")
+        vm.atualizarLista()
+        advanceUntilIdle()
+
+        api.falharAlteracao = true
+        vm.excluirPlanta("2")
+        assertEquals(OperacaoPlantaUiState.Excluindo, (vm.estado.value.detalhe as DetalheJardimUiState.Planta).operacao)
+        vm.excluirPlanta("2")
+        advanceUntilIdle()
+        val detalhe = vm.estado.value.detalhe as DetalheJardimUiState.Planta
+        assertTrue(detalhe.operacao is OperacaoPlantaUiState.Erro)
+        assertEquals(plantaCadastrada, detalhe.dados)
+        assertEquals(ListaJardimUiState.Plantas(listOf(plantaCadastrada)), vm.estado.value.lista)
+        assertEquals(1, api.exclusoes)
+
+        api.falharAlteracao = false
+        vm.excluirPlanta("2")
+        advanceUntilIdle()
+        assertEquals(DetalheJardimUiState.Excluida("2"), vm.estado.value.detalhe)
+        assertEquals(ListaJardimUiState.Vazio, vm.estado.value.lista)
+        assertEquals(2, api.exclusoes)
+    }
+
+    private val plantaCadastrada = PlantaJardim(
+        id = "2",
+        nomePopular = "Babosa",
+        nomeCientifico = "Aloe vera (L.) Burm.f.",
+        nomeCientificoSemAutor = "Aloe vera",
+        genero = "Aloe",
+        familia = "Asphodelaceae",
+        urlImagem = "https://example.org/aloe.jpg",
+        autorImagem = "Fotógrafa",
+        licencaImagem = "CC BY-SA",
+        rega = "Minimum",
+        iluminacao = "full sun",
+        solo = "well-drained",
+        manutencao = "Low",
+        nivelDeCuidado = "Easy",
+        apelido = "Babosa do quintal",
+        localizacao = "Quintal",
+        observacoes = "Vaso atual",
+        posicaoJardim = 4,
+        dataCadastro = "2026-12-01T13:45:00Z",
+        dataUltimaRega = "2026-12-02T11:15:00Z"
+    )
+
     private class JardimApiSimulada : JardimApi {
         val plantas = mutableListOf<PlantaJardim>()
         val envios = mutableListOf<DadosPlantaJardim>()
@@ -122,6 +232,10 @@ class JardimViewModelTest {
         var liberarCadastro: CompletableDeferred<Unit>? = null
         var falharCadastro = false
         var falharLista = false
+        var falharAlteracao = false
+        val idsConsultados = mutableListOf<String>()
+        val edicoes = mutableListOf<DadosPlantaJardim>()
+        var exclusoes = 0
 
         override suspend fun listarPlantas(): Response<List<PlantaJardim?>> {
             consultas++
@@ -143,8 +257,33 @@ class JardimViewModelTest {
             return Response.success(cadastrada)
         }
 
-        override suspend fun buscarPlantaPorId(id: String) = error("Operação fora deste fluxo")
-        override suspend fun atualizarPlanta(id: String, planta: DadosPlantaJardim) = error("Operação fora deste fluxo")
-        override suspend fun excluirPlanta(id: String) = error("Operação fora deste fluxo")
+        override suspend fun buscarPlantaPorId(id: String): Response<PlantaJardim> {
+            idsConsultados += id
+            val planta = plantas.firstOrNull { it.id == id } ?: return Response.error(404, "".toResponseBody())
+            return Response.success(planta)
+        }
+
+        override suspend fun atualizarPlanta(id: String, planta: DadosPlantaJardim): Response<PlantaJardim> {
+            edicoes += planta
+            if (falharAlteracao) return Response.error(503, "".toResponseBody())
+            val indice = plantas.indexOfFirst { it.id == id }
+            if (indice < 0) return Response.error(404, "".toResponseBody())
+            val existente = plantas[indice]
+            val atualizada = existente.copy(
+                apelido = planta.apelido ?: existente.apelido,
+                localizacao = planta.localizacao ?: existente.localizacao,
+                observacoes = planta.observacoes ?: existente.observacoes
+            )
+            plantas[indice] = atualizada
+            return Response.success(atualizada)
+        }
+
+        override suspend fun excluirPlanta(id: String): Response<PlantaJardim> {
+            exclusoes++
+            if (falharAlteracao) return Response.error(503, "".toResponseBody())
+            val indice = plantas.indexOfFirst { it.id == id }
+            if (indice < 0) return Response.error(404, "".toResponseBody())
+            return Response.success(plantas.removeAt(indice))
+        }
     }
 }

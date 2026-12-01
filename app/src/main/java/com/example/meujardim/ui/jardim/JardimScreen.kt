@@ -5,7 +5,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -15,8 +14,7 @@ import com.example.meujardim.ui.identificacao.ConsultaEmAndamento
 import com.example.meujardim.ui.identificacao.FotoPlanta
 
 @Composable
-internal fun JardimScreen(estado: ListaJardimUiState, onAtualizar: () -> Unit) {
-    LaunchedEffect(Unit) { onAtualizar() }
+internal fun JardimScreen(estado: ListaJardimUiState, onAtualizar: () -> Unit, onAbrir: (String) -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
@@ -42,7 +40,7 @@ internal fun JardimScreen(estado: ListaJardimUiState, onAtualizar: () -> Unit) {
                         OutlinedButton(onClick = onAtualizar) { Text("Tentar novamente") }
                     }
                     is ListaJardimUiState.Plantas -> items(estado.itens, key = { requireNotNull(it.id) }) {
-                        CardPlantaJardim(it)
+                        CardPlantaJardim(it, onAbrir = { onAbrir(requireNotNull(it.id)) })
                     }
                 }
             }
@@ -51,13 +49,13 @@ internal fun JardimScreen(estado: ListaJardimUiState, onAtualizar: () -> Unit) {
 }
 
 @Composable
-private fun CardPlantaJardim(planta: PlantaJardim) {
+private fun CardPlantaJardim(planta: PlantaJardim, onAbrir: () -> Unit) {
     val especie = planta.nomePopular?.takeUnless(String::isBlank)
         ?: planta.nomeCientifico?.takeUnless(String::isBlank)
         ?: planta.nomeCientificoSemAutor?.takeUnless(String::isBlank)
         ?: "Planta cadastrada"
     val titulo = planta.apelido?.takeUnless(String::isBlank) ?: especie
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(onClick = onAbrir, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -71,7 +69,7 @@ private fun CardPlantaJardim(planta: PlantaJardim) {
                 planta.localizacao?.takeUnless(String::isBlank)?.let { Text(it) }
                 if (foto != null && (planta.autorImagem != null || planta.licencaImagem != null)) {
                     Text(
-                        listOfNotNull(planta.autorImagem, "Pl@ntNet", planta.licencaImagem).joinToString(" · "),
+                        listOfNotNull(planta.autorImagem?.takeUnless(String::isBlank), "Pl@ntNet", planta.licencaImagem?.takeUnless(String::isBlank)).joinToString(" · "),
                         style = MaterialTheme.typography.labelSmall
                     )
                 }

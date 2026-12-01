@@ -41,45 +41,70 @@ internal fun CadastroPlantaDialog(
         return
     }
 
-    var apelido by rememberSaveable { mutableStateOf("") }
-    var localizacao by rememberSaveable { mutableStateOf("") }
-    var observacoes by rememberSaveable { mutableStateOf("") }
-    val cadastrando = estado == CadastroJardimUiState.Cadastrando
+    FormularioPlantaDialog(
+        titulo = "Adicionar ao meu jardim",
+        nome = nome,
+        textoConfirmar = "Adicionar",
+        textoProgresso = "Adicionando…",
+        enviando = estado == CadastroJardimUiState.Cadastrando,
+        mensagemErro = (estado as? CadastroJardimUiState.Erro)?.mensagem,
+        podeConfirmar = podeConfirmar,
+        onConfirmar = onAdicionar,
+        onFechar = onFechar
+    )
+}
+
+@Composable
+internal fun FormularioPlantaDialog(
+    titulo: String,
+    nome: String,
+    textoConfirmar: String,
+    textoProgresso: String,
+    enviando: Boolean,
+    mensagemErro: String?,
+    onConfirmar: (String, String, String) -> Unit,
+    onFechar: () -> Unit,
+    apelidoInicial: String = "",
+    localizacaoInicial: String = "",
+    observacoesIniciais: String = "",
+    podeConfirmar: Boolean = true
+) {
+    var apelido by rememberSaveable { mutableStateOf(apelidoInicial) }
+    var localizacao by rememberSaveable { mutableStateOf(localizacaoInicial) }
+    var observacoes by rememberSaveable { mutableStateOf(observacoesIniciais) }
 
     AlertDialog(
-        onDismissRequest = { if (!cadastrando) onFechar() },
-        properties = DialogProperties(dismissOnBackPress = !cadastrando, dismissOnClickOutside = !cadastrando),
-        title = { Text("Adicionar ao meu jardim") },
+        onDismissRequest = { if (!enviando) onFechar() },
+        properties = DialogProperties(dismissOnBackPress = !enviando, dismissOnClickOutside = !enviando),
+        title = { Text(titulo) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(nome, style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(
                     value = apelido, onValueChange = { apelido = it },
                     label = { Text("Apelido (opcional)") }, singleLine = true,
-                    enabled = !cadastrando, modifier = Modifier.fillMaxWidth()
+                    enabled = !enviando, modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = localizacao, onValueChange = { localizacao = it },
                     label = { Text("Localização (opcional)") }, singleLine = true,
-                    enabled = !cadastrando, modifier = Modifier.fillMaxWidth()
+                    enabled = !enviando, modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = observacoes, onValueChange = { observacoes = it },
                     label = { Text("Observações (opcional)") }, maxLines = 4,
-                    enabled = !cadastrando, modifier = Modifier.fillMaxWidth()
+                    enabled = !enviando, modifier = Modifier.fillMaxWidth()
                 )
-                if (estado is CadastroJardimUiState.Erro) {
-                    Text(estado.mensagem, color = MaterialTheme.colorScheme.error)
-                }
-                if (cadastrando) CircularProgressIndicator()
+                mensagemErro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (enviando) CircularProgressIndicator()
             }
         },
         confirmButton = {
             Button(
-                onClick = { onAdicionar(apelido, localizacao, observacoes) },
-                enabled = podeConfirmar && !cadastrando
-            ) { Text(if (cadastrando) "Adicionando…" else "Adicionar") }
+                onClick = { onConfirmar(apelido, localizacao, observacoes) },
+                enabled = podeConfirmar && !enviando
+            ) { Text(if (enviando) textoProgresso else textoConfirmar) }
         },
-        dismissButton = { TextButton(onClick = onFechar, enabled = !cadastrando) { Text("Cancelar") } }
+        dismissButton = { TextButton(onClick = onFechar, enabled = !enviando) { Text("Cancelar") } }
     )
 }
