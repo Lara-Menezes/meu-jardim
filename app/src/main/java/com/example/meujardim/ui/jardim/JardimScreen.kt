@@ -1,6 +1,9 @@
 package com.example.meujardim.ui.jardim
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -16,6 +19,10 @@ import androidx.compose.runtime.remember
 import com.example.meujardim.data.model.PlantaJardim
 import com.example.meujardim.ui.identificacao.FotoPlanta
 
+internal val AlturaBarraJardim = 54.dp
+internal val MargemBarraJardim = 8.dp
+internal val EspacoBarraJardim = AlturaBarraJardim + MargemBarraJardim + 6.dp
+
 internal val VerdeFlorestaJardim = Color(0xFF214E39)
 internal val VerdeFolhaJardim = Color(0xFF376B45)
 internal val VerdeSuaveJardim = Color(0xFFDCE9D2)
@@ -25,6 +32,7 @@ internal val VerdeClaroJardim = Color(0xFFF4F8EF)
 internal fun JardimScreen(
     estado: ListaJardimUiState,
     mostrarLista: Boolean,
+    reservaInferior: Dp,
     onMudarVisualizacao: (Boolean) -> Unit,
     onAtualizar: () -> Unit,
     onAbrir: (String) -> Unit
@@ -34,7 +42,11 @@ internal fun JardimScreen(
     val total = plantas.size.takeIf { estado is ListaJardimUiState.Plantas || estado == ListaJardimUiState.Vazio }
     val alternar = { onMudarVisualizacao(!mostrarLista) }
 
-    Surface(Modifier.fillMaxSize(), color = VerdeClaroJardim, contentColor = VerdeFlorestaJardim) {
+    Surface(
+        Modifier.fillMaxSize(),
+        color = if (mostrarLista) VerdeClaroJardim else VerdeFlorestaJardim,
+        contentColor = VerdeFlorestaJardim
+    ) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Surface(color = VerdeFlorestaJardim, contentColor = Color.White) {
                 Row(
@@ -53,7 +65,7 @@ internal fun JardimScreen(
                 LazyColumn(
                     modifier = Modifier.weight(1f).widthIn(max = 680.dp)
                         .fillMaxWidth().align(Alignment.CenterHorizontally),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 12.dp + reservaInferior),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (estado !is ListaJardimUiState.Plantas || estado.falhaAoPosicionar) {
@@ -68,9 +80,18 @@ internal fun JardimScreen(
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val avisoSobreImagem = temAviso &&
                         (estado !is ListaJardimUiState.Plantas || this.maxHeight >= 340.dp)
-                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val alturaMinima = maxOf(600.dp, this.maxWidth * 1.48f)
+                    val janelaBaixa = this.maxHeight < alturaMinima
+                    val coluna = if (janelaBaixa) Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        else Modifier.fillMaxSize()
+                    Column(coluna, horizontalAlignment = Alignment.CenterHorizontally) {
                         if (temAviso && !avisoSobreImagem) AvisoJardim(estado, onAtualizar)
-                        CenarioJardim(ocupantes, onAbrir, Modifier.weight(1f), avisoSobreImagem && ocupantes.isNotEmpty()) {
+                        CenarioJardim(
+                            ocupantes, onAbrir,
+                            if (janelaBaixa) Modifier.height(alturaMinima) else Modifier.weight(1f),
+                            temAviso = avisoSobreImagem && ocupantes.isNotEmpty(),
+                            reservaInferior = reservaInferior
+                        ) {
                             total?.let {
                                 Box(Modifier.align(Alignment.TopStart).padding(8.dp)) { IndicadorPlantas(it) }
                             }

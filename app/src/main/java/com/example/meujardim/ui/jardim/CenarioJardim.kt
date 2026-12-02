@@ -34,6 +34,7 @@ internal fun CenarioJardim(
     onAbrir: (String) -> Unit,
     modifier: Modifier = Modifier,
     temAviso: Boolean = false,
+    reservaInferior: Dp = 0.dp,
     controles: @Composable BoxScope.() -> Unit
 ) {
     val fundo = painterResource(R.drawable.jardim_mobile)
@@ -41,60 +42,53 @@ internal fun CenarioJardim(
     BoxWithConstraints(modifier.fillMaxWidth().clip(androidx.compose.ui.graphics.RectangleShape)) {
         val larguraDisponivel = this.maxWidth
         val alturaDisponivel = this.maxHeight
-        val margemSuperior = if (temAviso) 144.dp else 64.dp
-        val primeiraFoto = PosicoesJardim.pontos.minOf { it.y }
-        // Corte apenas no céu. Reserve espaço acima da primeira foto para os controles.
-        val maximoSemCobrirFotos =
-            ((alturaDisponivel - margemSuperior - 32.dp) / (1f - primeiraFoto)).coerceAtLeast(alturaDisponivel)
-        val alturaImagem = (larguraDisponivel / proporcao)
-            .coerceAtMost(maximoSemCobrirFotos)
-            .coerceAtMost(alturaDisponivel / 0.64f)
+        val alturaImagem = maxOf(alturaDisponivel, larguraDisponivel / proporcao)
         val larguraImagem = alturaImagem * proporcao
-        val alturaVisivel = alturaImagem.coerceAtMost(alturaDisponivel)
-        val recorteSuperior = alturaImagem - alturaVisivel
+        val recorteHorizontal = (larguraImagem - larguraDisponivel) / 2
+        val recorteVertical = (alturaImagem - alturaDisponivel) / 2
 
-        Box(
-            Modifier.align(Alignment.Center).size(larguraImagem, alturaVisivel)
-                .clip(androidx.compose.ui.graphics.RectangleShape)
-        ) {
-            // A imagem mantém a altura escalada dentro da janela recortada.
-            Image(
-                fundo,
-                contentDescription = null,
-                modifier = Modifier.offset(y = -recorteSuperior)
-                    .wrapContentSize(Alignment.TopStart, unbounded = true)
-                    .size(larguraImagem, alturaImagem),
-                contentScale = ContentScale.Fit
+        Image(fundo, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        val diametro = (minOf(larguraImagem, larguraDisponivel) * 0.145f).coerceIn(40.dp, 64.dp)
+            .coerceAtMost(larguraDisponivel).coerceAtMost(alturaDisponivel / 2)
+        val largura = (larguraDisponivel * 0.19f).coerceIn(54.dp, 84.dp)
+            .coerceAtLeast(diametro).coerceAtMost(larguraDisponivel)
+        val alturaLegenda = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
+        val alturaMarcador = diametro + alturaLegenda + 8.dp
+
+        fun esquerdaOriginal(ponto: PontoJardim) = larguraImagem * ponto.x - recorteHorizontal - largura / 2
+        fun topoOriginal(ponto: PontoJardim) = alturaImagem * ponto.y - recorteVertical - diametro / 2
+
+        // Use os dez pontos como referência para manter a composição estável ao incluir ou remover uma planta.
+        val pontos = PosicoesJardim.pontos
+        val limiteX = (larguraDisponivel - largura).coerceAtLeast(0.dp)
+        val limiteY = (alturaDisponivel - alturaMarcador - reservaInferior).coerceAtLeast(0.dp)
+        val margemSuperior = (if (temAviso) 144.dp else 60.dp).coerceAtMost(limiteY)
+        val esquerdaMin = pontos.minOf(::esquerdaOriginal)
+        val esquerdaMax = pontos.maxOf(::esquerdaOriginal)
+        val topoMin = pontos.minOf(::topoOriginal)
+        val topoMax = pontos.maxOf(::topoOriginal)
+        val inicioX = esquerdaMin.coerceIn(0.dp, limiteX)
+        val fimX = esquerdaMax.coerceIn(inicioX, limiteX)
+        val inicioY = topoMin.coerceIn(margemSuperior, limiteY)
+        val fimY = topoMax.coerceIn(inicioY, limiteY)
+
+        for ((posicao, planta) in ocupantes) {
+            val id = planta.id ?: continue
+            val ponto = pontos[posicao]
+            val esquerda = projetar(esquerdaOriginal(ponto), esquerdaMin, esquerdaMax, inicioX, fimX)
+            val topo = projetar(topoOriginal(ponto), topoMin, topoMax, inicioY, fimY)
+            MarcadorPlanta(
+                planta, diametro,
+                Modifier.absoluteOffset(esquerda, topo).width(largura),
+                onAbrir = { onAbrir(id) }
             )
-            val diametro = (larguraImagem * 0.145f).coerceIn(40.dp, 64.dp)
-                .coerceAtMost(larguraImagem).coerceAtMost(alturaVisivel / 2)
-            val largura = (larguraImagem * 0.19f).coerceIn(54.dp, 84.dp)
-                .coerceAtLeast(diametro).coerceAtMost(larguraImagem)
-            val alturaLegenda = with(LocalDensity.current) {
-                MaterialTheme.typography.labelSmall.lineHeight.toDp()
-            }
-            val alturaMarcador = diametro + alturaLegenda + 8.dp
-
-            for ((posicao, planta) in ocupantes) {
-                val id = planta.id ?: continue
-                val ponto = PosicoesJardim.pontos[posicao]
-                val esquerda = (larguraImagem * ponto.x - largura / 2).coerceIn(0.dp, larguraImagem - largura)
-                val topo = (alturaImagem * ponto.y - recorteSuperior - diametro / 2)
-                    .coerceIn(0.dp, (alturaVisivel - alturaMarcador).coerceAtLeast(0.dp))
-                MarcadorPlanta(
-                    planta, diametro,
-                    Modifier.offset(esquerda, topo).width(largura),
-                    onAbrir = { onAbrir(id) }
-                )
-            }
-            if (larguraImagem >= 160.dp) controles()
         }
-        if (larguraImagem < 160.dp) {
-            // Em janelas baixas, use as margens laterais para manter os dois controles acessíveis.
-            Box(Modifier.matchParentSize(), content = controles)
-        }
+        controles()
     }
 }
+
+private fun projetar(valor: Dp, minimo: Dp, maximo: Dp, inicio: Dp, fim: Dp): Dp =
+    if (maximo > minimo) inicio + (fim - inicio) * ((valor - minimo) / (maximo - minimo)) else inicio
 
 @Composable
 private fun MarcadorPlanta(
