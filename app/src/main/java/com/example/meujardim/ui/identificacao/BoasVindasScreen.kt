@@ -1,53 +1,80 @@
 package com.example.meujardim.ui.identificacao
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.meujardim.R
 
+internal val VerdeBotanico = Color(0xFF173C2B)
+internal val VerdeOrvalho = Color(0xFFE5EFDD)
+internal val VerdeLimaSuave = Color(0xFFDCEBAE)
+
 @Composable
 internal fun BoasVindasScreen(onComecar: () -> Unit) = PaginaIdentificacao {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Surface(
-            modifier = Modifier.size(112.dp),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.primary
+    Box(Modifier.fillMaxWidth().heightIn(min = 300.dp).clip(RoundedCornerShape(30.dp))) {
+        Image(
+            painterResource(R.drawable.jardim_mobile),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.Crop
+        )
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    0f to VerdeBotanico.copy(alpha = 0.28f),
+                    0.4f to VerdeBotanico.copy(alpha = 0.68f),
+                    1f to VerdeBotanico
+                )
+            )
+        )
+        Column(
+            Modifier.align(Alignment.BottomStart).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Image(painterResource(R.drawable.ic_jardim_launcher), contentDescription = null)
+            Surface(shape = CircleShape, color = VerdeLimaSuave, contentColor = VerdeBotanico) {
+                Icon(painterResource(R.drawable.ic_folha), null, Modifier.padding(10.dp).size(22.dp))
+            }
+            Text(
+                "Bem-vindo ao Meu Jardim",
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineLarge,
+                color = Color.White
+            )
+            Text(
+                "Descubra que planta é essa e aprenda a cuidar dela.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = VerdeOrvalho
+            )
         }
-        Text(
-            "Bem-vindo ao Meu Jardim",
-            style = MaterialTheme.typography.headlineLarge,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            "Descubra o nome da sua planta e encontre orientações para cuidar dela.",
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
-    Card(
+
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        color = VerdeOrvalho,
+        contentColor = VerdeBotanico,
+        shape = MaterialTheme.shapes.large
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Passo(R.drawable.ic_camera, "Adicione uma foto", "Use a câmera ou escolha uma imagem da galeria.")
-            Passo(R.drawable.ic_foto, "Compare as sugestões", "Veja qual das espécies sugeridas mais se parece com a sua planta.")
-            Passo(R.drawable.ic_folha, "Veja como cuidar", "Confira rega, luz e solo quando houver orientações para a espécie.")
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Passo(R.drawable.ic_camera, "Adicione uma foto", "Use a câmera ou escolha da galeria.")
+            Passo(R.drawable.ic_foto, "Compare as espécies", "Veja qual se parece mais com a sua planta.")
+            Passo(R.drawable.ic_folha, "Monte seu jardim", "Salve suas plantas e consulte os cuidados disponíveis.")
         }
     }
-    Button(onClick = onComecar, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+    Button(onClick = onComecar, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
         Text("Começar")
     }
 }
@@ -58,16 +85,10 @@ private fun Passo(icone: Int, titulo: String, descricao: String) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
-            modifier = Modifier.size(42.dp),
-            color = MaterialTheme.colorScheme.surface,
-            shape = MaterialTheme.shapes.medium
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(painterResource(icone), null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.primary)
-            }
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface, contentColor = VerdeBotanico) {
+            Icon(painterResource(icone), null, Modifier.padding(10.dp).size(20.dp))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(titulo, style = MaterialTheme.typography.titleMedium)
             Text(descricao, style = MaterialTheme.typography.bodyMedium)
         }

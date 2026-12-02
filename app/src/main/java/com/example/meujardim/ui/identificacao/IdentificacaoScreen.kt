@@ -5,7 +5,16 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -93,50 +102,36 @@ private fun SelecaoFoto(
 ) = PaginaIdentificacao {
     CabecalhoPagina(if (foto == null) "Que planta é essa?" else "Confira sua foto")
     if (foto == null) {
-        Text(
-            "Uma foto de perto das folhas ou flores ajuda a identificar a espécie.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Card(
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
+        VisorBotanico()
+        Button(
+            onClick = onCamera,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
         ) {
-            Column(
-                Modifier.fillMaxWidth().padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+            Icon(painterResource(R.drawable.ic_camera), null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Tirar foto")
+        }
+        OutlinedButton(
+            onClick = onGaleria,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+        ) {
+            Icon(painterResource(R.drawable.ic_foto), null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Escolher da galeria")
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = VerdeOrvalho,
+            contentColor = VerdeBotanico,
+            shape = MaterialTheme.shapes.medium
+        ) {
+            Row(
+                Modifier.padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    modifier = Modifier.size(88.dp),
-                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f),
-                    shape = MaterialTheme.shapes.large
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.ic_folha), null, Modifier.size(44.dp))
-                    }
-                }
-                Text("Adicione uma foto", style = MaterialTheme.typography.titleLarge)
-                Button(
-                    onClick = onCamera,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.onPrimary,
-                        contentColor = MaterialTheme.colorScheme.primary
-                    )
-                ) {
-                    Icon(painterResource(R.drawable.ic_camera), null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Tirar foto")
-                }
-                TextButton(
-                    onClick = onGaleria,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onPrimary)
-                ) {
-                    Icon(painterResource(R.drawable.ic_foto), null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Escolher da galeria")
-                }
+                Icon(painterResource(R.drawable.ic_folha), null, Modifier.size(22.dp))
+                Text("Fotografe as folhas ou flores de perto, com boa luz e sem desfocar.")
             }
         }
     } else {
@@ -161,6 +156,44 @@ private fun SelecaoFoto(
             OutlinedButton(onClick = onCamera) { Text("Tirar outra foto") }
             OutlinedButton(onClick = onGaleria) { Text("Escolher da galeria") }
             TextButton(onClick = onRemover) { Text("Remover foto") }
+        }
+    }
+}
+
+@Composable
+private fun VisorBotanico() {
+    Box(
+        modifier = Modifier.fillMaxWidth().height(198.dp).clip(MaterialTheme.shapes.large)
+            .background(Brush.horizontalGradient(listOf(VerdeBotanico, Color(0xFF37674A)))),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            val linha = VerdeLimaSuave.copy(alpha = 0.12f)
+            for (raio in listOf(55.dp, 78.dp, 102.dp, 128.dp)) {
+                drawCircle(linha, radius = raio.toPx(), style = Stroke(width = 1.dp.toPx()))
+            }
+        }
+        Surface(
+            modifier = Modifier.size(86.dp),
+            shape = CircleShape,
+            color = VerdeLimaSuave,
+            contentColor = VerdeBotanico
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_folha), null, Modifier.size(47.dp))
+            }
+        }
+        Canvas(Modifier.size(128.dp)) {
+            val braco = 18.dp.toPx()
+            for (x in listOf(0f, size.width)) {
+                for (y in listOf(0f, size.height)) {
+                    val canto = Offset(x, y)
+                    val dentroX = if (x == 0f) braco else -braco
+                    val dentroY = if (y == 0f) braco else -braco
+                    drawLine(VerdeLimaSuave, canto, canto + Offset(dentroX, 0f), 2.dp.toPx(), StrokeCap.Round)
+                    drawLine(VerdeLimaSuave, canto, canto + Offset(0f, dentroY), 2.dp.toPx(), StrokeCap.Round)
+                }
+            }
         }
     }
 }
@@ -207,14 +240,23 @@ internal fun CabecalhoPagina(titulo: String) {
                 color = MaterialTheme.colorScheme.primary
             )
         }
-        Text(titulo, style = MaterialTheme.typography.headlineLarge)
+        Text(
+            titulo, Modifier.semantics { heading() },
+            style = MaterialTheme.typography.headlineLarge,
+            color = VerdeBotanico
+        )
     }
 }
 
 @Composable
 internal fun PaginaIdentificacao(conteudo: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        Box(
+            Modifier.fillMaxSize()
+                .background(Brush.verticalGradient(listOf(VerdeOrvalho, MaterialTheme.colorScheme.background)))
+                .safeDrawingPadding(),
+            contentAlignment = Alignment.TopCenter
+        ) {
             Column(
                 Modifier.widthIn(max = 680.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 24.dp),
