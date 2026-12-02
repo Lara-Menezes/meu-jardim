@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +38,9 @@ import com.example.meujardim.ui.jardim.DetalheJardimUiState
 import com.example.meujardim.ui.jardim.DetalhesJardimScreen
 import com.example.meujardim.ui.jardim.JardimScreen
 import com.example.meujardim.ui.jardim.JardimViewModel
+import com.example.meujardim.ui.jardim.VerdeFlorestaJardim
+import com.example.meujardim.ui.jardim.VerdeSuaveJardim
+import androidx.compose.ui.graphics.Color
 import com.example.meujardim.ui.theme.MeuJardimTheme
 
 class MainActivity : ComponentActivity() {
@@ -97,10 +102,18 @@ private fun NavegacaoPrincipal() {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            NavigationBar {
+            val abaJardim = aba == AbaPrincipal.Jardim
+            NavigationBar(containerColor = if (abaJardim) VerdeSuaveJardim else NavigationBarDefaults.containerColor) {
                 AbaPrincipal.entries.forEach { destino ->
                     NavigationBarItem(
                         selected = aba == destino,
+                        colors = if (abaJardim) NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = VerdeFlorestaJardim,
+                            indicatorColor = VerdeFlorestaJardim,
+                            unselectedIconColor = VerdeFlorestaJardim,
+                            unselectedTextColor = VerdeFlorestaJardim
+                        ) else NavigationBarItemDefaults.colors(),
                         onClick = {
                             if (!operacaoEmAndamento) {
                                 especie = null
