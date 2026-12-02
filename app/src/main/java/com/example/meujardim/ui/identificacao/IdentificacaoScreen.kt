@@ -22,10 +22,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.SubcomposeAsyncImage
 import com.example.meujardim.R
+import com.example.meujardim.data.model.PlantNetResult
 
 @Composable
 fun IdentificacaoScreen(
-    onVerDetalhes: (String) -> Unit,
+    onVerDetalhes: (PlantNetResult) -> Unit,
     viewModel: IdentificacaoViewModel = viewModel()
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()

@@ -4,17 +4,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import com.example.meujardim.data.model.PlantNetResult
-import com.example.meujardim.data.repository.PerenualRepository
 import kotlin.math.roundToInt
 
 @Composable
 internal fun ResultadoScreen(
     resultados: List<PlantNetResult>,
-    onVerDetalhes: (String) -> Unit,
+    onVerDetalhes: (PlantNetResult) -> Unit,
     onNovaIdentificacao: () -> Unit
 ) = PaginaIdentificacao {
     CabecalhoPagina("Qual parece com a sua?")
@@ -30,15 +28,13 @@ internal fun ResultadoScreen(
 }
 
 @Composable
-private fun CardEspecie(resultado: PlantNetResult, principal: Boolean, onVerDetalhes: (String) -> Unit) {
+private fun CardEspecie(resultado: PlantNetResult, principal: Boolean, onVerDetalhes: (PlantNetResult) -> Unit) {
     val especie = resultado.species ?: return
     val imagem = resultado.imagem
     val confianca = resultado.score?.times(100)?.roundToInt() ?: return
     val popular = especie.nomePopular.orEmpty()
     val cientifico = especie.nomeCientifico.orEmpty()
-    val nomeParaConsulta = especie.nomeParaConsulta
-    val semCuidados = nomeParaConsulta == null ||
-        PerenualRepository.semCuidadosConhecidos(LocalContext.current, nomeParaConsulta)
+    val semCuidados = especie.nomeCientifico == null
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -82,14 +78,16 @@ private fun CardEspecie(resultado: PlantNetResult, principal: Boolean, onVerDeta
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            val rotulo = if (semCuidados) "Ver detalhes" else "Ver cuidados da planta"
+            if (principal) {
+                Button(
+                    onClick = { onVerDetalhes(resultado) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                ) { Text(rotulo) }
             } else {
-                if (principal) {
-                    Button(
-                        onClick = { onVerDetalhes(nomeParaConsulta) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
-                    ) { Text("Ver cuidados da planta") }
-                } else {
-                    TextButton(onClick = { onVerDetalhes(nomeParaConsulta) }) { Text("Ver cuidados") }
+                TextButton(onClick = { onVerDetalhes(resultado) }) {
+                    Text(if (semCuidados) rotulo else "Ver cuidados")
                 }
             }
         }

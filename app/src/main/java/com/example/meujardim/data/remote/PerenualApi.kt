@@ -15,7 +15,8 @@ internal interface PerenualApi {
     @GET("api/v2/species-list")
     suspend fun buscar(
         @Query("key") chave: String,
-        @Query("q") nomeCientifico: String
+        @Query("q") termo: String,
+        @Query("page") pagina: Int = 1
     ): Response<PerenualLista>
 
     @GET("api/v2/species/details/{id}")
