@@ -15,6 +15,14 @@ import java.text.Normalizer
 import kotlinx.coroutines.CancellationException
 import retrofit2.Response
 
+
+//* Reúne os estados da consulta de cuidados na Perenual.
+//* [Carregando] indica que a consulta está em andamento.
+//* [SemCorrespondencia] indica que a espécie não foi encontrada
+//* ou que os detalhes retornados não têm orientações de cuidado.
+//* [Sucesso] contém as orientações encontradas.
+//* [Erro] informa a falha, se é possível tentar novamente
+//* e se o acesso foi limitado pelo plano da Perenual.
 internal sealed interface ConsultaCuidados {
     data object Carregando : ConsultaCuidados
     data object SemCorrespondencia : ConsultaCuidados
@@ -26,6 +34,15 @@ internal sealed interface ConsultaCuidados {
     ) : ConsultaCuidados
 }
 
+//* Busca espécies na Perenual e consulta suas orientações de
+//cuidado.
+//*
+//* @param api Interface usada para fazer as chamadas à
+//Perenual.
+//* @param chave Chave usada para autenticar as requisições.
+//* @param diagnostico Função que recebe as mensagens de
+//diagnóstico.
+//* Por padrão, registra no Logcat em builds de debug.
 internal class PerenualRepository(
     private val api: PerenualApi = PerenualRetrofit.api,
     private val chave: String = BuildConfig.PERENUAL_API_KEY,

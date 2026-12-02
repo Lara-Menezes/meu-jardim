@@ -11,6 +11,9 @@ import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
 
+// Define as chamadas GET à API da Perenual.
+// [buscar] pesquisa espécies por termo e página.
+//  [consultar] obtém as informações de cuidado de uma espécie pelo ID.
 internal interface PerenualApi {
     @GET("api/v2/species-list")
     suspend fun buscar(
@@ -26,6 +29,11 @@ internal interface PerenualApi {
     ): Response<PerenualCuidados>
 }
 
+
+// Configura o Retrofit com o endereço da Perenual, o cliente OkHttp
+// e o Gson para converter as respostas JSON nos modelos do app.
+// A implementação de [PerenualApi] é criada no primeiro acesso a [api]
+// e reutilizada nos acessos seguintes.
 internal object PerenualRetrofit {
     val api: PerenualApi by lazy {
         val client = OkHttpClient.Builder()
